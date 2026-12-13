@@ -92,7 +92,15 @@ button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:
 
 <style>
 #game{max-width:1240px;margin:0 auto;padding:10px 12px 24px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:900px) and (orientation:landscape){#game{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
+/* Querformat: Kamera links, Tafel bzw. Kalibrierung rechts */
+@media (orientation:landscape) and (min-width:560px){
+  #game{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
+  #stageWrap{grid-column:1;grid-row:1}
+  #calTools,.side{grid-column:2;grid-row:1}
+  #calTools{align-content:start}
+  body.cal .side{display:none}
+  body.cal #game{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+}
 #stageWrap{display:grid;justify-items:center;gap:8px}
 #stage{position:relative;background:#050606;border-radius:16px;overflow:hidden;width:100%;aspect-ratio:4/3}
 #zw{position:absolute;inset:0;transform-origin:0 0}
@@ -109,6 +117,7 @@ body.cal #ov{touch-action:none}
 .tools button{flex:1 1 0;font-size:15px;padding:0 10px}
 #calTools button{flex:1 1 28%}
 .zrow{display:flex;align-items:center;gap:10px;width:100%;font-size:15px}
+body:not(.cal) #hwZoom{display:none!important}
 .zrow input{flex:1;height:44px;accent-color:var(--red)}
 .calHead{display:flex;gap:12px;align-items:center;width:100%}
 .calHead svg{width:76px;height:76px;flex:none}
@@ -128,15 +137,16 @@ body.cal #ov{touch-action:none}
       <button id="bSet" type="button">Optionen</button>
     </div>
     <div class="zrow" id="hwZoom" hidden><label for="zr">Kamera-Zoom</label><input type="range" id="zr"><span id="zv"></span></div>
-    <div class="tools" id="calTools" hidden></div>
   </div>
+  <div class="tools" id="calTools" hidden></div>
 
 <style>
 .side{display:grid;gap:12px}
 #players{display:grid;gap:8px;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr))}
 .pl{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 14px 12px}
 .pl .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pl .rem{font-family:var(--num);font-weight:700;font-size:clamp(48px,14vw,88px);line-height:1}
+.pl{container-type:inline-size}
+.pl .rem{font-family:var(--num);font-weight:700;font-size:clamp(48px,14vw,88px);font-size:min(clamp(48px,14vw,88px),52cqi);line-height:1}
 .pl .meta{font-size:13px;color:var(--mute)}
 .pl.on{background:var(--red);border-color:var(--red);color:#fff}
 .pl.on .meta{color:rgba(255,255,255,.85)}
@@ -155,6 +165,46 @@ body.cal #ov{touch-action:none}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .acts button{min-height:56px;font-weight:600}
 .last{font-size:14px;color:var(--mute);padding:0 4px}
+/* Querformat auf dem Handy: alles auf einen Bildschirm */
+@media (orientation:landscape) and (min-width:560px) and (max-height:340px){
+  #game{padding:4px 8px}
+  .side{gap:5px}
+  .pl .nm{font-size:13px;line-height:1.3}
+  .pl .meta{display:none}
+  .slot{min-height:46px}
+  .co{margin-top:3px;min-height:18px}
+  .state{min-height:16px}
+  .acts button{min-height:44px}
+  .zrow{font-size:14px}
+  .zrow input{height:36px}
+}
+@media (orientation:landscape) and (min-width:560px) and (max-height:620px){
+  #game{padding:6px 8px;gap:10px}
+  #stageWrap{gap:6px}
+  .tools button{font-size:14px;padding:0 6px}
+  .side{gap:7px}
+  #players{grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:6px}
+  .pl{padding:5px 10px 7px;border-radius:12px}
+  .pl .nm{font-size:14px}
+  .pl .rem{font-size:clamp(30px,14vh,64px);font-size:min(clamp(30px,15vh,66px),52cqi)}
+  .pl .meta{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .turn{padding:7px 8px;border-radius:12px}
+  .slots{gap:6px}
+  .slots{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .slot{min-height:52px;font-size:24px;padding:0 4px}
+  .sum b{font-size:28px}
+  .sum span{display:none}
+  .co{margin:5px 2px 0;font-size:14px;min-height:20px}
+  .co b{font-size:18px}
+  .state{margin:2px 2px 0;font-size:13px;min-height:18px}
+  .acts{gap:6px}
+  .acts button{min-height:50px;font-size:15px;padding:0 6px}
+  .last{display:none}
+  .calHead svg{width:58px;height:58px}
+  #calTools{gap:6px}
+  .calText{font-size:14px}
+  .chips button{min-height:44px;font-size:20px;min-width:0;flex:1}
+}
 </style>
   <div class="side">
     <div id="players"></div>
@@ -181,6 +231,16 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
 .dlg .row button{flex:1}
 #pickBoard{width:100%;height:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 #pickBoard [data-n]{cursor:pointer}
+@media (orientation:landscape) and (max-height:620px){
+  dialog{max-height:94vh}
+  #dPick{width:min(94vw,640px)}
+  #dPick .dlg{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"b t" "b r";align-items:start;padding:12px}
+  #dPick h2{grid-area:t;font-size:24px}
+  #pickBoard{grid-area:b;width:auto;height:min(86vh,360px)}
+  #dPick .row{grid-area:r;flex-direction:column}
+  .dlg{gap:10px}
+  .hero svg{width:min(60vh,300px)}
+}
 #pickBoard [data-n]:hover{opacity:.82}
 .rng{display:grid;gap:4px}
 .rng label{display:flex;justify-content:space-between;gap:10px}
@@ -530,7 +590,7 @@ function refineCalib(img, W, Hh, pts, iters = 5) {
 
 /* ---------- Scheibe automatisch finden ---------- */
 function classRG(r, g, b) {
-  if (r > 60 && r > 1.6 * g && r > 1.35 * b) return 1;   // rot
+  if (r > 60 && r > 2 * g && r > 1.6 * b) return 1;     // rot (kräftig, nicht Ziegel/Holz)
   if (g > 50 && g > 1.25 * r && g >= 0.9 * b) return 2;  // grün
   return 0;
 }
@@ -1045,6 +1105,7 @@ function render() {
   if (!G) return;
   const e = DC.evalLeg(G), t = cur();
   $('players').style.setProperty('--cols', G.players.length === 1 ? 1 : 2);
+  $('players').style.setProperty('--n', G.players.length);
   $('players').innerHTML = G.players.map((p, i) => {
     const avg = e.dc[i] ? (e.pts[i] / e.dc[i] * 3).toFixed(1) : '–';
     return `<div class="pl${i === t.p ? ' on' : ''}"><div class="nm">${esc(p.name)}</div><div class="rem">${e.rem[i]}</div><div class="meta">Ø ${avg} · Legs ${G.legs[i]}</div></div>`;
@@ -1153,6 +1214,7 @@ async function setupZoom() {
     z.value = v; $('zv').textContent = (+v).toFixed(1) + '×'; $('hwZoom').hidden = false;
     if (v !== hwz.min) await applyZoom(v);
   } else $('hwZoom').hidden = true;
+  layout();
 }
 async function applyZoom(v) { try { await track.applyConstraints({ advanced: [{ zoom: +v }] }); } catch (e) {} }
 $('zr').oninput = e => { $('zv').textContent = (+e.target.value).toFixed(1) + '×'; applyZoom(e.target.value); };
@@ -1187,16 +1249,25 @@ function stopCam() {
 }
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && camOn) keepAwake(); });
-vid.addEventListener('resize', () => { layout(); if (camOn && mode === 'play') loadCalib(); });
+vid.addEventListener('resize', () => {
+  layout();
+  if (!camOn) return;
+  if (mode === 'cal') enterCal(); else loadCalib();
+});
+addEventListener('orientationchange', () => setTimeout(layout, 350));
 
 /* ---------- Layout ---------- */
 let k = 1, dpr = 1, vz = 1, vf = null;
 function layout() {
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, wrap = $('stageWrap');
   const cal = document.body.classList.contains('cal');
-  const land = innerWidth >= 900 && innerWidth > innerHeight;
+  const land = innerWidth > innerHeight && innerWidth >= 560;
+  const bs = getComputedStyle(document.body), padV = (parseFloat(bs.paddingTop) || 0) + (parseFloat(bs.paddingBottom) || 0);
   const maxW = wrap.clientWidth || innerWidth - 24;
-  const maxH = cal ? innerHeight - 190 : land ? innerHeight - 90 : innerHeight * (CFG.small ? 0.24 : 0.46);
+  const zr = cal && !$('hwZoom').hidden ? 52 : 0;
+  const avail = innerHeight - padV;
+  const maxH = land ? (cal ? avail - 16 - zr : (avail - 66 - zr) * (CFG.small ? 0.6 : 1))
+                    : cal ? avail - 200 - zr : avail * (CFG.small ? 0.24 : 0.46);
   let w = maxW, h = w * vh / vw;
   if (h > maxH) { h = maxH; w = h * vw / vh; }
   stage.style.width = w + 'px'; stage.style.height = h + 'px'; stage.style.aspectRatio = 'auto';
@@ -1293,7 +1364,7 @@ function renderCalTools() {
     search: 'Suche die Scheibe…',
     found: 'Scheibe erkannt. Liegt das helle Raster genau auf den Ringen und steht die <b>20 oben</b>? Dann <b>Fertig</b>. Sonst Punkte verschieben.',
     saved: 'Gespeicherte Kalibrierung. Passt das Raster nicht mehr, tippe auf <b>Automatisch</b>.',
-    manual: `Automatisch nicht gefunden. Tippe im Bild auf den <b>Außenrand des Doppelrings</b> bei der <b>${L}</b> – genau wie der rote Punkt auf der kleinen Scheibe.`,
+    manual: `Automatisch nicht gefunden. Ist die <b>ganze Scheibe samt schwarzem Rand</b> im Bild? Sonst Zoom verringern und „Automatisch“. Oder tippe den <b>Außenrand des Doppelrings</b> bei der <b>${L}</b> an – wie der rote Punkt auf der kleinen Scheibe.`,
   }[calNote] || `Tippe im Bild auf den <b>Außenrand des Doppelrings</b> bei der <b>${L}</b> – genau wie der rote Punkt auf der kleinen Scheibe.`;
   $('calTools').innerHTML = `<div class="calHead"><svg viewBox="-205 -205 410 410" aria-hidden="true">${MINI}<circle cx="${p[0]}" cy="${p[1]}" r="22" fill="#e1283d" stroke="#fff" stroke-width="7"/></svg><div class="calText">${txt}</div></div>
     <div class="chips">${DC.CAL_LABELS.map((l, i) => `<button type="button" data-c="${i}" class="${i === active ? 'on' : ''}">${l}</button>`).join('')}</div>
