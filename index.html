@@ -83,7 +83,7 @@ button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:
       <li><b>Seitlich oder schräg unterhalb</b> der Scheibe, 50–100 cm entfernt, nicht in der Wurflinie. Je schräger die Sicht, desto besser sieht die Kamera, wo der Dart steckt.</li>
       <li><b>Fest stellen</b>, z. B. auf ein Stativ oder Regal. Wackelt das Handy, musst du neu kalibrieren.</li>
       <li><b>Gutes, gleichmäßiges Licht</b> und die ganze Scheibe im Bild.</li>
-      <li>Beim Kalibrieren sucht die App die Scheibe <b>automatisch</b>. Liegt das helle Raster auf den Ringen und steht die 20 oben, tippst du „Fertig“. Klappt das nicht, setzt du die Punkte 20, 6, 3 und 11 auf den Außenrand des Doppelrings – eine kleine Scheibe zeigt dir, wo.</li>
+      <li>Beim Kalibrieren sucht die App die Scheibe <b>automatisch</b>. Liegt das helle Raster auf den Ringen und steht die 20 oben, tippst du „Fertig“. Klappt das nicht, setzt du vier Punkte dorthin, wo der Draht zwischen 20 und 1, 6 und 10, 3 und 19 sowie 11 und 14 auf den äußeren Rand des Doppelrings trifft – eine kleine Scheibe zeigt dir, wo.</li>
       <li>Ist die Scheibe im Bild klein, hilft „Zoom“ beim Hinschauen. Für die Erkennung ist näher ran oder schräger meist besser als weiter weg.</li>
     </ol>
     <p class="note">Die Kamera läuft nur, wenn die Seite im Browser über https geöffnet ist. Ohne Kamera kannst du jeden Dart per Antippen eintragen.</p>
@@ -292,9 +292,12 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
 'use strict';
 const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
 const RING = { dbull: 6.35, bull: 15.9, tIn: 99, tOut: 107, dIn: 162, dOut: 170 };
-// Kalibrierpunkte: Außenkante Doppelring, Mitte der Segmente 20, 6, 3, 11 (Board-mm, y nach unten)
-const CAL_PTS = [[0, -170], [170, 0], [0, 170], [-170, 0]];
-const CAL_LABELS = ['20', '6', '3', '11'];
+// Kalibrierpunkte: wo der Segmentdraht auf den Außenrand des Doppelrings trifft (Board-mm, y nach unten)
+// 20|1 bei 81°, 6|10 bei -9°, 3|19 bei -99°, 11|14 bei 171° – genau 90° auseinander
+const calPt = deg => [170 * Math.cos(deg * Math.PI / 180), -170 * Math.sin(deg * Math.PI / 180)];
+const CAL_PTS = [81, -9, -99, 171].map(calPt);
+const CAL_LABELS = ['20/1', '6/10', '3/19', '11/14'];
+const OLD_CAL_PTS = [[0, -170], [170, 0], [0, 170], [-170, 0]]; // bis Dezember 2026: Segmentmitte
 
 function mk(n, m) {
   if (!n || !m) return { n: 0, m: 0, v: 0, l: 'Miss' };
@@ -959,7 +962,7 @@ const CHECKOUT = (function () {
   };
 })();
 
-const api = { ORDER, RING, CAL_PTS, CAL_LABELS, mk, scoreAt, homography, inv3, apply, camModel, camProject, camHs,
+const api = { ORDER, RING, CAL_PTS, CAL_LABELS, OLD_CAL_PTS, mk, scoreAt, homography, inv3, apply, camModel, camProject, camHs,
   convex, makeCalib, makeRoi, refineCalib, verifyCalib, autoDetect, fitEllipse, lsqHomography, diffMask, motion, clean, Tracker, evalLeg, CHECKOUT };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DC = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -977,6 +980,13 @@ const store = {
 const CFG = Object.assign({ sens: 5, tipH: 0, voice: true, grid: false, debug: false, small: false,
   names: ['Spieler 1', 'Spieler 2'], start: 501, dout: true, cal: {} }, store.get('dartcam.cfg', {}));
 const saveCfg = () => store.set('dartcam.cfg', CFG);
+if ((CFG.calV || 1) < 2) {
+  for (const key of Object.keys(CFG.cal || {})) {
+    const H = DC.homography(DC.OLD_CAL_PTS, CFG.cal[key]);
+    if (H) CFG.cal[key] = DC.CAL_PTS.map(p => DC.apply(H, p[0], p[1]).map(v => Math.round(v * 100) / 100)); else delete CFG.cal[key];
+  }
+  CFG.calV = 2; saveCfg();
+}
 let G = store.get('dartcam.game', null);
 const saveGame = () => store.set('dartcam.game', G);
 
@@ -1338,7 +1348,7 @@ function enterCal() {
   mode = 'cal'; document.body.classList.add('cal'); $('calUI').hidden = false;
   const vw = vid.videoWidth, vh = vid.videoHeight, r = 0.28 * Math.min(vw, vh), cx = vw / 2, cy = vh / 2;
   const saved = CFG.cal[dimKey()];
-  hand = saved ? saved.map(p => p.slice()) : [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
+  hand = saved ? saved.map(p => p.slice()) : DC.CAL_PTS.map(p => [cx + p[0] / 170 * r, cy + p[1] / 170 * r]);
   placedAll = !!saved; active = 0; calNote = saved ? 'saved' : 'search';
   renderCalTools(); layout(); focusView();
   if (!saved) setTimeout(() => { if (mode === 'cal') autoCal(false); }, 700);
@@ -1361,7 +1371,7 @@ function exitCal() {
   drag = null; layout(); focusView();
 }
 function renderCalTools() {
-  const h = $('cHint'), show = !placedAll && (calNote === 'manual' || calNote === 'tap');
+  const h = $('cHint'), show = (!placedAll && (calNote === 'manual' || calNote === 'tap')) || !!(drag && drag.moved);
   h.hidden = !show;
   if (show) { const p = DC.CAL_PTS[active]; h.innerHTML = `<svg viewBox="-205 -205 410 410" role="img" aria-label="Punkt ${DC.CAL_LABELS[active]} antippen">${MINI}<circle cx="${p[0]}" cy="${p[1]}" r="28" fill="#e1283d" stroke="#fff" stroke-width="9"/></svg>`; }
   const b = $('cAuto'); b.disabled = calNote === 'search'; b.textContent = calNote === 'search' ? '…' : 'Auto';
@@ -1414,7 +1424,8 @@ ov.addEventListener('pointermove', e => {
 });
 const endDrag = e => {
   const d = drag; drag = null;
-  if (!d || d.moved || e.type === 'pointercancel') return;
+  if (d && d.moved) { renderCalTools(); return; }
+  if (!d || e.type === 'pointercancel') return;
   // Tippen: im ersten Durchgang Punkt für Punkt setzen, danach Punkt antippen = auswählen, sonst aktiven Punkt versetzen
   if (placedAll && d.i >= 0 && d.i !== active) { active = d.i; renderCalTools(); return; }
   hand[active] = [d.sx, d.sy];
@@ -1515,8 +1526,10 @@ function draw() {
       ctx.fillStyle = i === active ? 'rgba(225,40,61,.9)' : 'rgba(12,15,14,.8)'; ctx.fill();
       ctx.lineWidth = 2 * lw; ctx.strokeStyle = '#fff'; ctx.stroke();
       ctx.beginPath(); ctx.moveTo(p[0] - 5 * lw, p[1]); ctx.lineTo(p[0] + 5 * lw, p[1]); ctx.moveTo(p[0], p[1] - 5 * lw); ctx.lineTo(p[0], p[1] + 5 * lw); ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = `700 ${14 * lw}px ${CF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(DC.CAL_LABELS[i], p[0], p[1] - 24 * lw);
+      ctx.font = `700 ${14 * lw}px ${CF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(DC.CAL_LABELS[i]).width + 12 * lw;
+      ctx.fillStyle = i === active ? 'rgba(225,40,61,.92)' : 'rgba(12,15,14,.8)'; ctx.fillRect(p[0] - tw / 2, p[1] - 36 * lw, tw, 20 * lw);
+      ctx.fillStyle = '#fff'; ctx.fillText(DC.CAL_LABELS[i], p[0], p[1] - 26 * lw);
     });
     if (drag) loupe(hand[drag.i]);
     return;
@@ -1571,7 +1584,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = '05dad0c762';
+const APP_VERSION = 'a55c0f7514';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
