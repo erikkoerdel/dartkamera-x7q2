@@ -1001,14 +1001,22 @@ async function startCam() {
 }
 function camFail(kind) {
   camOn = false;
-  const why = kind === 'nohttps'
-    ? 'Hier gibt es keinen Kamerazugriff. In der Claude-App ist die Kamera für Vorschauseiten gesperrt, und im Browser braucht sie eine https-Adresse.'
-    : kind === 'NotAllowedError' ? 'Der Kamerazugriff wurde verweigert oder ist auf dieser Seite gesperrt (z. B. in der Claude-App).'
-    : kind === 'NotFoundError' ? 'Es wurde keine Kamera gefunden.'
-    : 'Die Kamera konnte nicht gestartet werden.';
-  $('camMsg').innerHTML = `<b>Kamera nicht verfügbar</b><span>${why}</span><span>Öffne die Datei im Safari oder Chrome über einen https-Link. Zählen per Antippen klappt hier trotzdem.</span><button type="button" id="camRetry">Erneut versuchen</button>`;
+  let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let why, how = '';
+  if (framed) why = 'Diese Vorschau darf die Kamera nicht nutzen (z. B. in der Claude-App). Öffne die Seite direkt im Safari oder Chrome über ihren https-Link.';
+  else if (kind === 'nohttps') why = 'Die Kamera braucht eine https-Adresse.';
+  else if (kind === 'NotAllowedError' || kind === 'SecurityError') {
+    why = 'Der Browser hat den Kamerazugriff abgelehnt.';
+    how = ios ? 'Einstellungen → Apps → Safari → Kamera auf „Fragen“ oder „Erlauben“ stellen (auch bei dieser Website, falls sie dort mit „Ablehnen“ steht). Dann Seite neu laden und bei der Abfrage „Erlauben“ tippen.'
+              : 'Links neben der Adresse auf das Symbol tippen → Berechtigungen → Kamera → Zulassen. Dann Seite neu laden.';
+  }
+  else if (kind === 'NotFoundError' || kind === 'OverconstrainedError') why = 'Es wurde keine passende Kamera gefunden.';
+  else if (kind === 'NotReadableError') why = 'Die Kamera wird gerade von einer anderen App benutzt. Andere Kamera-Apps schließen und neu laden.';
+  else why = 'Die Kamera konnte nicht gestartet werden.';
+  $('camMsg').innerHTML = `<b>Kamera nicht verfügbar</b><span>${why}</span>${how ? `<span>${how}</span>` : ''}<span>Zählen per Antippen klappt trotzdem.</span><button type="button" id="camRetry">${framed ? 'Erneut versuchen' : 'Seite neu laden'}</button><span style="font-size:13px;opacity:.7">${esc(kind || 'unbekannt')}</span>`;
   $('camMsg').hidden = false;
-  $('camRetry').onclick = startCam;
+  $('camRetry').onclick = framed ? startCam : () => location.reload();
   setPill();
 }
 function stopCam() {
