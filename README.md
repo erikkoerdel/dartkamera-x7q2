@@ -7,7 +7,7 @@ Zum Starten die GitHub-Pages-Seite dieses Repos im Safari oder Chrome öffnen un
 ## Aufbau
 
 1. Handy fest aufstellen, **seitlich oder schräg unterhalb** der Scheibe, 50–100 cm entfernt, nicht in der Wurflinie.
-2. „Spiel starten“, dann den Außenrand des Doppelrings bei **20, 6, 3 und 11** antippen und „Einrasten“ drücken.
+2. „Spiel starten“ – die App sucht die Scheibe automatisch. Liegt das Raster auf den Ringen und steht die 20 oben, „Fertig“ tippen. Falls nicht: die Punkte 20, 6, 3 und 11 auf den Außenrand des Doppelrings setzen (die kleine Scheibe zeigt, wo) und „Einrasten“.
 3. Kurz stillhalten, bis „Bereit – wirf!“ erscheint. Nach drei Darts die Darts ziehen – der nächste Spieler ist automatisch dran.
 
 Falsch erkannt? Auf das Dart-Feld tippen und das richtige Segment wählen.

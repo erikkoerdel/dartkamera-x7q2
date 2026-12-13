@@ -94,6 +94,7 @@ button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:
 @media(min-width:900px) and (orientation:landscape){#game{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}}
 #stageWrap{display:grid;justify-items:center;gap:8px}
 #stage{position:relative;background:#050606;border-radius:16px;overflow:hidden;width:100%;aspect-ratio:4/3}
+#zw{position:absolute;inset:0;transform-origin:0 0}
 #stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #stage video{object-fit:fill}
 #ov{touch-action:auto}
@@ -105,20 +106,27 @@ body.cal #ov{touch-action:none}
 #camMsg button{justify-self:center}
 .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%}
 .tools button{flex:1 1 0;font-size:15px;padding:0 10px}
+#calTools button{flex:1 1 28%}
+.zrow{display:flex;align-items:center;gap:10px;width:100%;font-size:15px}
+.zrow input{flex:1;height:44px;accent-color:var(--red)}
+.calHead{display:flex;gap:12px;align-items:center;width:100%}
+.calHead svg{width:76px;height:76px;flex:none}
+.calHead .calText{text-align:start}
 </style>
 <section id="game" hidden>
   <div id="stageWrap">
     <div id="stage">
-      <video id="vid" playsinline muted autoplay></video>
-      <canvas id="ov"></canvas>
+      <div id="zw"><video id="vid" playsinline muted autoplay></video><canvas id="ov"></canvas></div>
       <div id="pill">Kamera aus</div>
       <div id="camMsg"><b>Kamera wird gestartet…</b></div>
     </div>
     <div class="tools" id="playTools">
       <button id="bCal" type="button">Kalibrieren</button>
-      <button id="bSize" type="button">Kamera klein</button>
-      <button id="bSet" type="button">Einstellungen</button>
+      <button id="bZoom" type="button">Zoom 1×</button>
+      <button id="bSize" type="button">Kleiner</button>
+      <button id="bSet" type="button">Optionen</button>
     </div>
+    <div class="zrow" id="hwZoom" hidden><label for="zr">Kamera-Zoom</label><input type="range" id="zr"><span id="zv"></span></div>
     <div class="tools" id="calTools" hidden></div>
   </div>
 
@@ -519,6 +527,138 @@ function refineCalib(img, W, Hh, pts, iters = 5) {
   return { ok: true, pts: out, used, rms, moved, q, q0 };
 }
 
+/* ---------- Scheibe automatisch finden ---------- */
+function classRG(r, g, b) {
+  if (r > 60 && r > 1.6 * g && r > 1.35 * b) return 1;   // rot
+  if (g > 50 && g > 1.25 * r && g >= 0.9 * b) return 2;  // grün
+  return 0;
+}
+function eig2(p, q, s) { // symmetrische 2x2 [[p,q],[q,s]]
+  const tr = p + s, d = Math.sqrt(Math.max(0, tr * tr / 4 - (p * s - q * q))), l1 = tr / 2 + d, l2 = tr / 2 - d;
+  let v = Math.abs(q) > 1e-12 ? [l1 - s, q] : (p >= s ? [1, 0] : [0, 1]);
+  const n = Math.hypot(v[0], v[1]); v = [v[0] / n, v[1] / n];
+  return { l1, l2, v1: v, v2: [-v[1], v[0]] };
+}
+function fitEllipse(P) {
+  const n = P.length; if (n < 8) return null;
+  let mx = 0, my = 0; for (const p of P) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+  let sd = 0; for (const p of P) sd += Math.hypot(p[0] - mx, p[1] - my); sd = sd / n || 1;
+  const A = Array.from({ length: 5 }, () => new Array(5).fill(0)), B = new Array(5).fill(0);
+  for (const p of P) {
+    const x = (p[0] - mx) / sd, y = (p[1] - my) / sd, r = [x * x, x * y, y * y, x, y];
+    for (let i = 0; i < 5; i++) { B[i] += r[i]; for (let j = 0; j < 5; j++) A[i][j] += r[i] * r[j]; }
+  }
+  const h = solve(A, B); if (!h) return null;
+  const [a, b, c, d, e] = h;
+  if (a <= 0 || 4 * a * c - b * b <= 0) return null;
+  const det = a * c - b * b / 4, x0 = -(c * d - b / 2 * e) / (2 * det), y0 = -(a * e - b / 2 * d) / (2 * det);
+  const k = 1 + a * x0 * x0 + b * x0 * y0 + c * y0 * y0; if (k <= 0) return null;
+  const E = eig2(a / k, b / 2 / k, c / k); if (E.l2 <= 0) return null;
+  let v1 = E.v1, v2 = E.v2; // Spalten von M = V diag(1/sqrt(l))
+  const s1 = sd / Math.sqrt(E.l1), s2 = sd / Math.sqrt(E.l2);
+  let M = [v1[0] * s1, v2[0] * s2, v1[1] * s1, v2[1] * s2];
+  if (M[0] * M[3] - M[1] * M[2] < 0) M = [M[0], -M[1], M[2], -M[3]];
+  return { cx: mx + x0 * sd, cy: my + y0 * sd, M };
+}
+function autoDetect(img, W, Hh) {
+  const sc = Math.min(1, 420 / Math.max(W, Hh)), w = Math.max(8, Math.round(W * sc)), h = Math.max(8, Math.round(Hh * sc));
+  const fx = W / w, fy = Hh / h, n = w * h, cls = new Uint8Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let r = 0, g = 0, b = 0;
+    for (const oy of [0.25, 0.75]) for (const ox of [0.25, 0.75]) {
+      const i = (Math.min(Hh - 1, ((y + oy) * fy) | 0) * W + Math.min(W - 1, ((x + ox) * fx) | 0)) * 4;
+      r += img[i]; g += img[i + 1]; b += img[i + 2];
+    }
+    cls[y * w + x] = classRG(r / 4, g / 4, b / 4);
+  }
+  // Lücken schließen (dilatieren, dann erodieren)
+  const m0 = new Uint8Array(n), dl = new Uint8Array(n), m = new Uint8Array(n);
+  for (let i = 0; i < n; i++) m0[i] = cls[i] ? 1 : 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const p = y * w + x; dl[p] = m0[p] | m0[p - 1] | m0[p + 1] | m0[p - w] | m0[p + w] | m0[p - w - 1] | m0[p - w + 1] | m0[p + w - 1] | m0[p + w + 1]; }
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const p = y * w + x; m[p] = dl[p] & dl[p - 1] & dl[p + 1] & dl[p - w] & dl[p + w] & dl[p - w - 1] & dl[p - w + 1] & dl[p + w - 1] & dl[p + w + 1]; }
+  // Zusammenhängende Flächen
+  const lab = new Int32Array(n), st = new Int32Array(n), comps = [];
+  for (let p0 = 0; p0 < n; p0++) {
+    if (!m[p0] || lab[p0]) continue;
+    const id = comps.length + 1; let sp = 0, size = 0, sx = 0, sy = 0, red = 0, grn = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+    st[sp++] = p0; lab[p0] = id;
+    while (sp) {
+      const q = st[--sp], x = q % w, y = (q - x) / w; size++; sx += x; sy += y;
+      if (cls[q] === 1) red++; else if (cls[q] === 2) grn++;
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const r = yy * w + xx; if (m[r] && !lab[r]) { lab[r] = id; st[sp++] = r; }
+      }
+    }
+    comps.push({ id, size, cx: sx / size, cy: sy / size, red, grn, x0, y0, x1, y1 });
+  }
+  const minC = Math.max(40, 0.0008 * n);
+  const cand = comps.filter(c => c.size >= minC && c.x1 - c.x0 > 12 && c.y1 - c.y0 > 12).map(c => {
+    let inner = 0;
+    for (const o of comps) if (o !== c && o.cx > c.x0 && o.cx < c.x1 && o.cy > c.y0 && o.cy < c.y1) inner += o.size;
+    const hole = lab[Math.round(c.cy) * w + Math.round(c.cx)] !== c.id;
+    const both = Math.min(c.red, c.grn) / c.size > 0.15;
+    const ar = (c.x1 - c.x0) / (c.y1 - c.y0);
+    c.score = c.size * (1 + Math.min(2, inner / c.size)) * (hole ? 1.5 : 0.4) * (both ? 1 : 0.25) * (ar > 0.2 && ar < 5 ? 1 : 0.1);
+    return c;
+  }).sort((a, b) => b.score - a.score).slice(0, 3);
+  const col = sampler(img, W, Hh), tmp = [0, 0, 0];
+  const clsAt = (x, y) => {
+    let r = 0, g = 0, b = 0, k = 0;
+    for (const [dx, dy] of [[0, 0], [-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) if (col(x + dx, y + dy, tmp)) { r += tmp[0]; g += tmp[1]; b += tmp[2]; k++; }
+    return k ? classRG(r / k, g / k, b / k) : 0;
+  };
+  let best = null;
+  for (const c of cand) {
+    // Außenkante entlang von Strahlen
+    const pts = [], maxR = Math.hypot(c.x1 - c.x0, c.y1 - c.y0);
+    for (let k = 0; k < 180; k++) {
+      const a = k * Math.PI / 90, ca = Math.cos(a), sa = Math.sin(a); let last = -1;
+      for (let t = 0; t < maxR; t += 0.5) {
+        const x = Math.round(c.cx + t * ca), y = Math.round(c.cy + t * sa);
+        if (x < 0 || y < 0 || x >= w || y >= h) break;
+        if (lab[y * w + x] === c.id) last = t;
+      }
+      if (last > 2) pts.push([(c.cx + (last + 0.5) * ca + 0.5) * fx, (c.cy + (last + 0.5) * sa + 0.5) * fy]);
+    }
+    let el = fitEllipse(pts); if (!el) continue;
+    for (let pass = 0; pass < 2; pass++) { // Ausreißer entfernen
+      const Mi = inv2(el.M); if (!Mi) break;
+      const res = pts.map(p => { const dx = p[0] - el.cx, dy = p[1] - el.cy; return Math.abs(Math.hypot(Mi[0] * dx + Mi[1] * dy, Mi[2] * dx + Mi[3] * dy) - 1); });
+      const med = res.slice().sort((a, b) => a - b)[res.length >> 1], lim = Math.max(0.02, 3 * med);
+      const keep = pts.filter((_, i) => res[i] <= lim);
+      const el2 = fitEllipse(keep); if (!el2) break; el = el2;
+    }
+    for (const Redge of [170, 107]) {
+      const A = (al, x, y) => { const ca = Math.cos(al), sa = Math.sin(al), u = (ca * x - sa * y) / Redge, v = (sa * x + ca * y) / Redge; return [el.cx + el.M[0] * u + el.M[1] * v, el.cy + el.M[2] * u + el.M[3] * v]; };
+      const sc2 = [];
+      for (let d = 0; d < 360; d++) {
+        const al = d * Math.PI / 180; let s = 0;
+        for (let k = 0; k < 20; k++) {
+          const th = (90 - 18 * k) * Math.PI / 180, ex = k % 2 === 0 ? 1 : 2;
+          for (const r of [166, 103]) { const p = A(al, r * Math.cos(th), -r * Math.sin(th)), q = clsAt(p[0], p[1]); if (q === ex) s++; else if (q) s--; }
+        }
+        const up = A(al, 0, -170), cc = A(al, 0, 0), vx = up[0] - cc[0], vy = up[1] - cc[1];
+        sc2.push({ al, s, up: -vy / Math.hypot(vx, vy) });
+      }
+      const S = Math.max(...sc2.map(o => o.s)); if (S < 16) continue;
+      let pick = sc2.filter(o => o.s >= S - 2).sort((a, b) => b.up - a.up)[0];
+      const near = sc2.filter(o => Math.abs(((o.al - pick.al + 3 * Math.PI) % (2 * Math.PI)) - Math.PI) < 0.14);
+      pick = near.sort((a, b) => b.s - a.s || b.up - a.up)[0];
+      const p0 = CAL_PTS.map(p => A(pick.al, p[0], p[1]));
+      if (!convex(p0)) continue;
+      const rf = refineCalib(img, W, Hh, p0);
+      const q = rf && rf.ok ? rf.q : verifyCalib(img, W, Hh, homography(CAL_PTS, p0) || [1, 0, 0, 0, 1, 0, 0, 0, 1]);
+      const cand2 = { pts: rf && rf.ok ? rf.pts : p0, q, refined: !!(rf && rf.ok), up: pick.up };
+      if (!best || cand2.q > best.q) best = cand2;
+    }
+  }
+  if (!best) return { ok: false };
+  return Object.assign({ ok: best.refined && best.q >= 0.8 }, best);
+}
+function inv2(M) { const d = M[0] * M[3] - M[1] * M[2]; return d ? [M[3] / d, -M[1] / d, -M[2] / d, M[0] / d] : null; }
+
 /* ---------- Bildvergleich ---------- */
 function offsets(a, b) {
   let s0 = 0, s1 = 0, s2 = 0, c = 0;
@@ -755,7 +895,7 @@ const CHECKOUT = (function () {
 })();
 
 const api = { ORDER, RING, CAL_PTS, CAL_LABELS, mk, scoreAt, homography, inv3, apply, camModel, camProject, camHs,
-  convex, makeCalib, makeRoi, refineCalib, verifyCalib, lsqHomography, diffMask, motion, clean, Tracker, evalLeg, CHECKOUT };
+  convex, makeCalib, makeRoi, refineCalib, verifyCalib, autoDetect, fitEllipse, lsqHomography, diffMask, motion, clean, Tracker, evalLeg, CHECKOUT };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DC = api;
 })(typeof self !== 'undefined' ? self : this);
 
@@ -977,8 +1117,8 @@ $('sClose').onclick = () => $('dSet').close();
 $('sSens').oninput = e => { CFG.sens = +e.target.value; saveCfg(); syncSet(); tune(); };
 $('sTip').oninput = e => { CFG.tipH = +e.target.value; saveCfg(); syncSet(); };
 $('sVoice').onchange = e => { CFG.voice = e.target.checked; saveCfg(); };
-$('sGrid').onchange = e => { CFG.grid = e.target.checked; saveCfg(); };
-$('sDebug').onchange = e => { CFG.debug = e.target.checked; saveCfg(); tune(); };
+$('sGrid').onchange = e => { CFG.grid = e.target.checked; saveCfg(); ovDirty = true; };
+$('sDebug').onchange = e => { CFG.debug = e.target.checked; saveCfg(); tune(); ovDirty = true; };
 $('sRef').onclick = () => { if (calib) { buildTracker(); toast('Halte still – leere Scheibe wird erfasst'); } $('dSet').close(); };
 $('sQuit').onclick = () => { $('dSet').close(); leaveGame(); };
 
@@ -991,14 +1131,34 @@ async function startCam() {
   msg.hidden = false; msg.innerHTML = '<b>Kamera wird gestartet…</b>';
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFail('nohttps');
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
   } catch (e) { return camFail(e && e.name); }
   vid.srcObject = stream;
   try { await vid.play(); } catch (e) {}
   if (!vid.videoWidth) await new Promise(r => vid.addEventListener('loadedmetadata', r, { once: true }));
   camOn = true; msg.hidden = true;
+  await setupZoom();
   keepAwake(); layout(); loadCalib();
 }
+// Echter Kamera-Zoom, wo der Browser ihn anbietet (v. a. Chrome auf Android)
+let track = null, hwz = null;
+async function setupZoom() {
+  track = stream && stream.getVideoTracks()[0]; hwz = null;
+  let caps = {}; try { caps = track && track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+  if (caps.zoom && caps.zoom.max > caps.zoom.min) {
+    hwz = caps.zoom; const z = $('zr');
+    z.min = hwz.min; z.max = hwz.max; z.step = hwz.step || 0.1;
+    const v = Math.min(hwz.max, Math.max(hwz.min, CFG.hwZoom || hwz.min));
+    z.value = v; $('zv').textContent = (+v).toFixed(1) + '×'; $('hwZoom').hidden = false;
+    if (v !== hwz.min) await applyZoom(v);
+  } else $('hwZoom').hidden = true;
+}
+async function applyZoom(v) { try { await track.applyConstraints({ advanced: [{ zoom: +v }] }); } catch (e) {} }
+$('zr').oninput = e => { $('zv').textContent = (+e.target.value).toFixed(1) + '×'; applyZoom(e.target.value); };
+$('zr').onchange = e => {
+  CFG.hwZoom = +e.target.value; saveCfg();
+  setTimeout(() => { calib = null; tracker = null; if (mode === 'cal') autoCal(false); else loadCalib(); }, 500);
+};
 function camFail(kind) {
   camOn = false;
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
@@ -1026,10 +1186,10 @@ function stopCam() {
 }
 async function keepAwake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && camOn) keepAwake(); });
-vid.addEventListener('resize', () => { layout(); if (camOn) loadCalib(); });
+vid.addEventListener('resize', () => { layout(); if (camOn && mode === 'play') loadCalib(); });
 
 /* ---------- Layout ---------- */
-let k = 1, dpr = 1;
+let k = 1, dpr = 1, vz = 1, vf = null;
 function layout() {
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, wrap = $('stageWrap');
   const cal = document.body.classList.contains('cal');
@@ -1042,18 +1202,37 @@ function layout() {
   dpr = Math.min(2, window.devicePixelRatio || 1);
   ov.width = Math.round(w * dpr); ov.height = Math.round(h * dpr);
   k = w / vw;
-  $('bSize').textContent = CFG.small ? 'Kamera groß' : 'Kamera klein';
+  $('bSize').textContent = CFG.small ? 'Größer' : 'Kleiner';
+  applyView(); ovDirty = true;
 }
+function focusView() {
+  const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3;
+  if (mode === 'cal' && DC.convex(hand)) vf = [hand.reduce((s, p) => s + p[0], 0) / 4, hand.reduce((s, p) => s + p[1], 0) / 4];
+  else if (calib) vf = DC.apply(calib.H, 0, 0);
+  else vf = [vw / 2, vh / 2];
+  applyView();
+}
+function applyView() {
+  vz = CFG.vz || 1;
+  const sw = parseFloat(stage.style.width) || stage.clientWidth, sh = parseFloat(stage.style.height) || stage.clientHeight;
+  const f = vf || [(vid.videoWidth || 4) / 2, (vid.videoHeight || 3) / 2];
+  const tx = Math.min(0, Math.max(sw - sw * vz, sw / 2 - f[0] * k * vz)), ty = Math.min(0, Math.max(sh - sh * vz, sh / 2 - f[1] * k * vz));
+  $('zw').style.transform = vz > 1 ? `translate(${tx}px,${ty}px) scale(${vz})` : '';
+  $('bZoom').textContent = `Zoom ${vz}×`; const cz = $('cZoom'); if (cz) cz.textContent = `Zoom ${vz}×`;
+  ovDirty = true;
+}
+function zoomStep() { CFG.vz = (CFG.vz || 1) >= 3 ? 1 : (CFG.vz || 1) + 1; saveCfg(); focusView(); }
+$('bZoom').onclick = zoomStep;
 addEventListener('resize', layout);
 $('bSize').onclick = () => { CFG.small = !CFG.small; saveCfg(); layout(); };
 
 /* ---------- Kalibrierung & Tracker ---------- */
 let calib = null, roi = null, tracker = null, lastDet = null, dbgCan = null;
-const pcan = document.createElement('canvas'), pctx = pcan.getContext('2d', { willReadFrequently: true });
-const dimKey = () => vid.videoWidth + 'x' + vid.videoHeight;
+const pcan = document.createElement('canvas'), pctx = pcan.getContext('2d');
+const dimKey = () => vid.videoWidth + 'x' + vid.videoHeight + (hwz ? '@' + (+$('zr').value).toFixed(1) : '');
 function loadCalib() {
   const pts = CFG.cal[dimKey()];
-  if (pts && setCalib(pts)) return;
+  if (pts && setCalib(pts)) { focusView(); return; }
   calib = null; tracker = null;
   if (screen === 'game') enterCal();
 }
@@ -1078,7 +1257,8 @@ function viewAngle(c) {
 }
 
 // Kalibriermodus
-let mode = 'play', hand = [], active = 0, drag = null, placedAll = false;
+let mode = 'play', hand = [], active = 0, drag = null, placedAll = false, calNote = '';
+const MINI = boardSVG(REAL, false).replace('<g id="pickMark"></g>', '');
 function enterCal() {
   if (!camOn) { toast('Ohne Kamera gibt es nichts zu kalibrieren'); return; }
   mode = 'cal'; document.body.classList.add('cal');
@@ -1086,19 +1266,40 @@ function enterCal() {
   const vw = vid.videoWidth, vh = vid.videoHeight, r = 0.28 * Math.min(vw, vh), cx = vw / 2, cy = vh / 2;
   const saved = CFG.cal[dimKey()];
   hand = saved ? saved.map(p => p.slice()) : [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
-  placedAll = !!saved; active = 0;
-  renderCalTools(); layout();
+  placedAll = !!saved; active = 0; calNote = saved ? 'saved' : 'search';
+  renderCalTools(); layout(); focusView();
   stage.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  if (!saved) setTimeout(() => { if (mode === 'cal') autoCal(false); }, 700);
+}
+function autoCal(loud) {
+  if (!camOn) return false;
+  calNote = 'search'; renderCalTools();
+  return new Promise(res => setTimeout(() => {
+    let r = { ok: false };
+    try { r = DC.autoDetect(grabFrame(), vid.videoWidth, vid.videoHeight); } catch (e) { console.error(e); }
+    if (r.ok) { hand = r.pts; placedAll = true; active = 0; calNote = 'found'; focusView(); }
+    else { calNote = 'manual'; if (!placedAll) active = 0; if (loud) toast('Nicht gefunden – tippe die vier Punkte von Hand', 3500); }
+    renderCalTools(); res(r.ok);
+  }, 60));
 }
 function exitCal() {
   mode = 'play'; document.body.classList.remove('cal');
-  $('playTools').hidden = false; $('calTools').hidden = true; drag = null; layout();
+  $('playTools').hidden = false; $('calTools').hidden = true; drag = null; layout(); focusView();
 }
 function renderCalTools() {
-  $('calTools').innerHTML = `<div class="calText">Tippe den <b>Außenrand des Doppelrings</b> mittig im Segment <b>${DC.CAL_LABELS[active]}</b> an. Ziehen verschiebt einen Punkt mit Lupe.</div>
+  const p = DC.CAL_PTS[active], L = DC.CAL_LABELS[active];
+  const txt = {
+    search: 'Suche die Scheibe…',
+    found: 'Scheibe erkannt. Liegt das helle Raster genau auf den Ringen und steht die <b>20 oben</b>? Dann <b>Fertig</b>. Sonst Punkte verschieben.',
+    saved: 'Gespeicherte Kalibrierung. Passt das Raster nicht mehr, tippe auf <b>Automatisch</b>.',
+    manual: `Automatisch nicht gefunden. Tippe im Bild auf den <b>Außenrand des Doppelrings</b> bei der <b>${L}</b> – genau wie der rote Punkt auf der kleinen Scheibe.`,
+  }[calNote] || `Tippe im Bild auf den <b>Außenrand des Doppelrings</b> bei der <b>${L}</b> – genau wie der rote Punkt auf der kleinen Scheibe.`;
+  $('calTools').innerHTML = `<div class="calHead"><svg viewBox="-205 -205 410 410" aria-hidden="true">${MINI}<circle cx="${p[0]}" cy="${p[1]}" r="22" fill="#e1283d" stroke="#fff" stroke-width="7"/></svg><div class="calText">${txt}</div></div>
     <div class="chips">${DC.CAL_LABELS.map((l, i) => `<button type="button" data-c="${i}" class="${i === active ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <button type="button" id="cSnap">Einrasten</button><button type="button" id="cCancel">Abbrechen</button><button type="button" id="cDone" class="pri">Fertig</button>`;
-  $('calTools').querySelector('.chips').onclick = e => { const c = e.target.dataset.c; if (c != null) { active = +c; renderCalTools(); } };
+    <button type="button" id="cAuto">Automatisch</button><button type="button" id="cSnap">Einrasten</button><button type="button" id="cZoom">Zoom ${CFG.vz || 1}×</button><button type="button" id="cCancel">Abbrechen</button><button type="button" id="cDone" class="pri">Fertig</button>`;
+  $('cZoom').onclick = zoomStep;
+  $('calTools').querySelector('.chips').onclick = e => { const c = e.target.dataset.c; if (c != null) { active = +c; if (calNote !== 'found') calNote = 'tap'; renderCalTools(); } };
+  $('cAuto').onclick = () => autoCal(true);
   $('cSnap').onclick = () => snap(true);
   $('cCancel').onclick = () => { exitCal(); if (!calib) toast('Ohne Kalibrierung zählst du per Antippen'); };
   $('cDone').onclick = finishCal;
@@ -1126,11 +1327,11 @@ function finishCal() {
   const va = viewAngle(c);
   toast(va < 22 ? 'Kalibriert. Die Kamera schaut fast frontal – seitlich oder schräg unten wird es genauer.' : 'Kalibriert – halte kurz still, dann werfen', 4000);
 }
-function evPos(e) { const b = ov.getBoundingClientRect(); return [(e.clientX - b.left) / k, (e.clientY - b.top) / k, e.clientX - b.left, e.clientY - b.top]; }
+function evPos(e) { const b = ov.getBoundingClientRect(), kk = b.width / (vid.videoWidth || 1); return [(e.clientX - b.left) / kk, (e.clientY - b.top) / kk]; }
 ov.addEventListener('pointerdown', e => {
   if (mode !== 'cal') return;
   const [x, y] = evPos(e);
-  let bi = -1, bd = 34 / k;
+  let bi = -1, bd = 34 / (k * vz);
   hand.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; bi = i; } });
   drag = { i: bi, sx: x, sy: y, hx: bi >= 0 ? hand[bi][0] : 0, hy: bi >= 0 ? hand[bi][1] : 0, moved: false };
   ov.setPointerCapture(e.pointerId);
@@ -1139,7 +1340,7 @@ ov.addEventListener('pointerdown', e => {
 ov.addEventListener('pointermove', e => {
   if (!drag || drag.i < 0) return;
   const [x, y] = evPos(e);
-  if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) * k < 6) return;
+  if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) * k * vz < 6) return;
   if (!drag.moved) { drag.moved = true; active = drag.i; renderCalTools(); }
   hand[drag.i] = [drag.hx + (x - drag.sx), drag.hy + (y - drag.sy)];
   e.preventDefault();
@@ -1150,6 +1351,7 @@ const endDrag = e => {
   // Tippen: im ersten Durchgang Punkt für Punkt setzen, danach Punkt antippen = auswählen, sonst aktiven Punkt versetzen
   if (placedAll && d.i >= 0 && d.i !== active) { active = d.i; renderCalTools(); return; }
   hand[active] = [d.sx, d.sy];
+  if (calNote !== 'found') calNote = 'tap';
   if (!placedAll) { if (active === 3) { placedAll = true; snap(false); } else active++; }
   renderCalTools();
 };
@@ -1157,22 +1359,26 @@ ov.addEventListener('pointerup', endDrag); ov.addEventListener('pointercancel', 
 $('bCal').onclick = enterCal;
 
 /* ---------- Verarbeitung ---------- */
-let lastProc = 0, marks = [], lastDbg = null;
-function clearMarks() { marks = []; }
+let lastProc = 0, marks = [], lastDbg = null, ovDirty = true, ovEmpty = false, procMs = 0, newFrame = true;
+function clearMarks() { marks = []; ovDirty = true; }
+const hasVF = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+if (hasVF) { const vf = () => { newFrame = true; vid.requestVideoFrameCallback(vf); }; vid.requestVideoFrameCallback(vf); }
 function loop(now) {
   requestAnimationFrame(loop);
   if (screen !== 'game') return;
-  if (now - lastProc < 70) return;
-  lastProc = now;
-  if (camOn && calib && tracker && mode === 'play' && vid.readyState >= 2) {
+  let did = false;
+  if (camOn && calib && tracker && mode === 'play' && vid.readyState >= 2 && now - lastProc >= 66 && (!hasVF || newFrame)) {
+    newFrame = false; lastProc = now; did = true;
+    const t0 = performance.now();
     try {
       pctx.drawImage(vid, roi.x, roi.y, roi.w, roi.h, 0, 0, roi.pw, roi.ph);
       const ev = tracker.push(pctx.getImageData(0, 0, roi.pw, roi.ph).data, now);
       if (CFG.debug && tracker.debug && tracker.debug !== lastDbg) { lastDbg = tracker.debug; paintDebug(); }
       if (ev) onTrack(ev);
     } catch (err) { console.error(err); }
+    procMs = procMs ? procMs * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
   }
-  setPill(); draw();
+  if (did || mode === 'cal' || ovDirty) { ovDirty = false; setPill(); draw(); }
 }
 function onTrack(e) {
   if (e.type === 'ready') { toast('Leere Scheibe erfasst – los geht’s'); return; }
@@ -1188,7 +1394,7 @@ function onTrack(e) {
     const d = Object.assign(DC.scoreAt(B[0], B[1]), { src: 'cam', bx: B[0], by: B[1], ix, iy });
     lastDet = { ix, iy, u: e.u, ext: e.ext };
     if (busy) return;
-    if (addDart(d)) { beep(); marks.push({ ix, iy, l: d.l }); }
+    if (addDart(d)) { beep(); marks.push({ ix, iy, l: d.l }); ovDirty = true; }
     else toast('Dart erkannt, aber die Aufnahme ist voll – erst Darts ziehen');
   }
 }
@@ -1204,8 +1410,9 @@ function setPill() {
     else if (G && cur().done && G.won < 0) { t = 'Darts ziehen'; c = '#efe4c6'; }
     else { t = 'Bereit – wirf!'; c = '#1e9b57'; }
   }
+  if (CFG.debug && camOn && mode === 'play' && procMs) t += ` · ${procMs.toFixed(0)} ms`;
   if (p.textContent !== t) p.textContent = t;
-  p.style.setProperty('--pc', c);
+  if (p.dataset.c !== c) { p.dataset.c = c; p.style.setProperty('--pc', c); }
 }
 
 /* ---------- Overlay zeichnen ---------- */
@@ -1223,10 +1430,12 @@ function gridPath(ctx, H) {
 }
 function draw() {
   const ctx = octx;
+  const empty = !camOn || (mode === 'play' && (!calib || (!CFG.grid && !CFG.debug && !marks.length)));
+  if (empty && ovEmpty) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ov.width, ov.height);
-  if (!camOn) return;
+  ovEmpty = empty; if (empty) return;
   ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);
-  const lw = 1 / k;
+  const lw = 1 / (k * vz);
   if (mode === 'cal') {
     const H = DC.convex(hand) ? DC.homography(DC.CAL_PTS, hand) : null;
     if (H) {
@@ -1266,11 +1475,11 @@ function draw() {
   });
 }
 function loupe(p) {
-  const ctx = octx, R = 62, M = 3.2;
+  const ctx = octx, R = 62 / vz, M = 3.2, gap = 46 / vz;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const cx = p[0] * k, cy0 = p[1] * k, w = ov.width / dpr;
-  let lx = Math.min(w - R - 4, Math.max(R + 4, cx)), ly = cy0 - R - 46;
-  if (ly < R + 4) ly = cy0 + R + 46;
+  let lx = Math.min(w - R - 4, Math.max(R + 4, cx)), ly = cy0 - R - gap;
+  if (ly < R + 4) ly = cy0 + R + gap;
   const hs = R / (k * M);
   ctx.save(); ctx.beginPath(); ctx.arc(lx, ly, R, 0, Math.PI * 2); ctx.clip();
   ctx.fillStyle = '#000'; ctx.fillRect(lx - R, ly - R, 2 * R, 2 * R);
@@ -1282,9 +1491,9 @@ function loupe(p) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   ctx.restore();
-  ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(lx, ly, R, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#e1283d'; ctx.lineWidth = 1.5; ctx.beginPath();
-  ctx.moveTo(lx - 12, ly); ctx.lineTo(lx + 12, ly); ctx.moveTo(lx, ly - 12); ctx.lineTo(lx, ly + 12); ctx.stroke();
+  ctx.lineWidth = 3 / vz; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(lx, ly, R, 0, Math.PI * 2); ctx.stroke();
+  const c = 12 / vz; ctx.strokeStyle = '#e1283d'; ctx.lineWidth = 1.5 / vz; ctx.beginPath();
+  ctx.moveTo(lx - c, ly); ctx.lineTo(lx + c, ly); ctx.moveTo(lx, ly - c); ctx.lineTo(lx, ly + c); ctx.stroke();
 }
 function paintDebug() {
   const d = tracker.debug; if (!d) return;
@@ -1297,7 +1506,7 @@ function paintDebug() {
 renderSetup();
 if (G && G.won >= 0) G = null;
 requestAnimationFrame(loop);
-window.__dc = { get G() { return G; }, get tracker() { return tracker; }, get calib() { return calib; }, setCalib, CFG };
+window.__dc = { get G() { return G; }, get tracker() { return tracker; }, get calib() { return calib; }, get hand() { return hand; }, get procMs() { return procMs; }, setCalib, CFG };
 }
 </script>
 </body>
