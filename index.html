@@ -96,10 +96,7 @@ button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:
 @media (orientation:landscape) and (min-width:560px){
   #game{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
   #stageWrap{grid-column:1;grid-row:1}
-  #calTools,.side{grid-column:2;grid-row:1}
-  #calTools{align-content:start}
-  body.cal .side{display:none}
-  body.cal #game{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+  .side{grid-column:2;grid-row:1}
 }
 #stageWrap{display:grid;justify-items:center;gap:8px}
 #stage{position:relative;background:#050606;border-radius:16px;overflow:hidden;width:100%;aspect-ratio:4/3}
@@ -108,6 +105,26 @@ button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:
 #stage video{object-fit:fill}
 #ov{touch-action:auto}
 body.cal #ov{touch-action:none}
+/* Kalibrieren: nur die Kamera im Vollbild */
+body.cal{overflow:hidden}
+body.cal::before{content:"";position:fixed;inset:0;background:#000;z-index:29}
+body.cal #stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;border-radius:0}
+body.cal #pill{display:none}
+body.cal #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;background:rgba(244,241,232,.94)}
+#calUI{position:fixed;inset:0;z-index:31;pointer-events:none}
+#calUI>*{pointer-events:auto}
+.cb{position:absolute;min-height:46px;min-width:46px;padding:0 16px;border-radius:999px;background:rgba(10,12,11,.7);border:1px solid rgba(255,255,255,.22);color:#fff;font-weight:600;font-size:16px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cb.pri{background:var(--red);border-color:var(--red)}
+.cb:disabled{opacity:.6}
+#cX{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));padding:0;font-size:18px}
+#cDone{right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));padding:0 26px;min-height:50px;font-size:17px}
+.cbl{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px}
+.cbl .cb{position:static}
+#cHint{position:absolute;top:calc(10px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:70px;height:70px;border-radius:50%;background:rgba(10,12,11,.7);padding:3px}
+#cHint svg{width:100%;height:100%;display:block}
+.zpill{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;width:min(36vw,300px);min-height:46px;padding:0 16px;border-radius:999px;background:rgba(10,12,11,.7);color:#fff;font-size:14px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.zpill input{flex:1;min-width:0;accent-color:var(--red)}
+@media (orientation:portrait){.zpill{bottom:calc(76px + env(safe-area-inset-bottom));width:min(84vw,340px)}}
 #pill{position:absolute;left:10px;top:10px;background:rgba(10,12,11,.78);border-radius:999px;padding:6px 12px 6px 28px;font-size:14px;font-weight:600;pointer-events:none}
 #pill::before{content:"";position:absolute;left:11px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--pc,#888)}
 #camMsg{position:absolute;inset:0;display:grid;place-content:center;gap:10px;padding:56px 20px 20px;text-align:center;color:var(--mute);font-size:15px}
@@ -115,13 +132,7 @@ body.cal #ov{touch-action:none}
 #camMsg button{justify-self:center}
 .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%}
 .tools button{flex:1 1 0;font-size:15px;padding:0 10px}
-#calTools button{flex:1 1 28%}
-.zrow{display:flex;align-items:center;gap:10px;width:100%;font-size:15px}
-body:not(.cal) #hwZoom{display:none!important}
-.zrow input{flex:1;height:44px;accent-color:var(--red)}
-.calHead{display:flex;gap:12px;align-items:center;width:100%}
-.calHead svg{width:76px;height:76px;flex:none}
-.calHead .calText{text-align:start}
+
 </style>
 <section id="game" hidden>
   <div id="stageWrap">
@@ -136,9 +147,14 @@ body:not(.cal) #hwZoom{display:none!important}
       <button id="bSize" type="button">Kleiner</button>
       <button id="bSet" type="button">Optionen</button>
     </div>
-    <div class="zrow" id="hwZoom" hidden><label for="zr">Kamera-Zoom</label><input type="range" id="zr"><span id="zv"></span></div>
   </div>
-  <div class="tools" id="calTools" hidden></div>
+  <div id="calUI" hidden>
+    <button type="button" class="cb" id="cX" aria-label="Kalibrieren abbrechen">✕</button>
+    <div id="cHint" hidden></div>
+    <div class="cbl"><button type="button" class="cb" id="cAuto">Auto</button><button type="button" class="cb" id="cZoom" aria-label="Ansicht vergrößern">1×</button></div>
+    <div class="zpill" id="hwZoom" hidden><span>Zoom</span><input type="range" id="zr" aria-label="Kamera-Zoom"><span id="zv"></span></div>
+    <button type="button" class="cb pri" id="cDone">Fertig</button>
+  </div>
 
 <style>
 .side{display:grid;gap:12px}
@@ -175,8 +191,6 @@ body:not(.cal) #hwZoom{display:none!important}
   .co{margin-top:3px;min-height:18px}
   .state{min-height:16px}
   .acts button{min-height:44px}
-  .zrow{font-size:14px}
-  .zrow input{height:36px}
 }
 @media (orientation:landscape) and (min-width:560px) and (max-height:620px){
   #game{padding:6px 8px;gap:10px}
@@ -200,10 +214,6 @@ body:not(.cal) #hwZoom{display:none!important}
   .acts{gap:6px}
   .acts button{min-height:50px;font-size:15px;padding:0 6px}
   .last{display:none}
-  .calHead svg{width:58px;height:58px}
-  #calTools{gap:6px}
-  .calText{font-size:14px}
-  .chips button{min-height:44px;font-size:20px;min-width:0;flex:1}
 }
 </style>
   <div class="side">
@@ -247,13 +257,7 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
 .rng span{color:var(--mute);font-size:14px}
 .rng input{width:100%;height:44px;accent-color:var(--red)}
 .win{font-family:var(--num);font-size:clamp(44px,12vw,64px);font-weight:700;line-height:1;color:var(--cream)}
-#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;max-width:92vw;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:10;font-size:15px}
-.calText{width:100%;text-align:center;font-size:15px;color:var(--mute)}
-.calText b{color:var(--ink)}
-.chips{display:flex;gap:6px;justify-content:center;width:100%}
-.chips button{font-family:var(--num);font-size:22px;font-weight:700;min-width:58px}
-.chips button.on{background:var(--cream);color:var(--bg);border-color:var(--cream)}
-.chips button.set{border-color:var(--green)}
+#toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;max-width:92vw;box-shadow:0 10px 30px rgba(0,0,0,.5);z-index:40;font-size:15px}
 </style>
 <dialog id="dPick"><div class="dlg">
   <h2 id="pickTitle">Dart eintragen</h2>
@@ -1262,12 +1266,10 @@ function layout() {
   const vw = vid.videoWidth || 4, vh = vid.videoHeight || 3, wrap = $('stageWrap');
   const cal = document.body.classList.contains('cal');
   const land = innerWidth > innerHeight && innerWidth >= 560;
-  const bs = getComputedStyle(document.body), padV = (parseFloat(bs.paddingTop) || 0) + (parseFloat(bs.paddingBottom) || 0);
-  const maxW = wrap.clientWidth || innerWidth - 24;
-  const zr = cal && !$('hwZoom').hidden ? 52 : 0;
-  const avail = innerHeight - padV;
-  const maxH = land ? (cal ? avail - 16 - zr : (avail - 66 - zr) * (CFG.small ? 0.6 : 1))
-                    : cal ? avail - 200 - zr : avail * (CFG.small ? 0.24 : 0.46);
+  const bs = getComputedStyle(document.body), pp = n => parseFloat(bs[n]) || 0;
+  const avail = innerHeight - pp('paddingTop') - pp('paddingBottom');
+  const maxW = cal ? innerWidth - pp('paddingLeft') - pp('paddingRight') : (wrap.clientWidth || innerWidth - 24);
+  const maxH = cal ? avail : land ? (avail - 66) * (CFG.small ? 0.6 : 1) : avail * (CFG.small ? 0.24 : 0.46);
   let w = maxW, h = w * vh / vw;
   if (h > maxH) { h = maxH; w = h * vw / vh; }
   stage.style.width = w + 'px'; stage.style.height = h + 'px'; stage.style.aspectRatio = 'auto';
@@ -1290,7 +1292,7 @@ function applyView() {
   const f = vf || [(vid.videoWidth || 4) / 2, (vid.videoHeight || 3) / 2];
   const tx = Math.min(0, Math.max(sw - sw * vz, sw / 2 - f[0] * k * vz)), ty = Math.min(0, Math.max(sh - sh * vz, sh / 2 - f[1] * k * vz));
   $('zw').style.transform = vz > 1 ? `translate(${tx}px,${ty}px) scale(${vz})` : '';
-  $('bZoom').textContent = `Zoom ${vz}×`; const cz = $('cZoom'); if (cz) cz.textContent = `Zoom ${vz}×`;
+  $('bZoom').textContent = `Zoom ${vz}×`; $('cZoom').textContent = `${vz}×`;
   ovDirty = true;
 }
 function zoomStep() { CFG.vz = (CFG.vz || 1) >= 3 ? 1 : (CFG.vz || 1) + 1; saveCfg(); focusView(); }
@@ -1333,49 +1335,42 @@ let mode = 'play', hand = [], active = 0, drag = null, placedAll = false, calNot
 const MINI = boardSVG(REAL, false).replace('<g id="pickMark"></g>', '');
 function enterCal() {
   if (!camOn) { toast('Ohne Kamera gibt es nichts zu kalibrieren'); return; }
-  mode = 'cal'; document.body.classList.add('cal');
-  $('playTools').hidden = true; $('calTools').hidden = false;
+  mode = 'cal'; document.body.classList.add('cal'); $('calUI').hidden = false;
   const vw = vid.videoWidth, vh = vid.videoHeight, r = 0.28 * Math.min(vw, vh), cx = vw / 2, cy = vh / 2;
   const saved = CFG.cal[dimKey()];
   hand = saved ? saved.map(p => p.slice()) : [[cx, cy - r], [cx + r, cy], [cx, cy + r], [cx - r, cy]];
   placedAll = !!saved; active = 0; calNote = saved ? 'saved' : 'search';
   renderCalTools(); layout(); focusView();
-  stage.scrollIntoView({ block: 'start', behavior: 'smooth' });
   if (!saved) setTimeout(() => { if (mode === 'cal') autoCal(false); }, 700);
 }
 function autoCal(loud) {
   if (!camOn) return false;
+  // Von Hand gesetzte Punkte zuerst nur einrasten
+  if (loud && placedAll && (calNote === 'tap' || calNote === 'manual') && snap(false)) { calNote = 'found'; renderCalTools(); return true; }
   calNote = 'search'; renderCalTools();
   return new Promise(res => setTimeout(() => {
     let r = { ok: false };
     try { r = DC.autoDetect(grabFrame(), vid.videoWidth, vid.videoHeight); } catch (e) { console.error(e); }
-    if (r.ok) { hand = r.pts; placedAll = true; active = 0; calNote = 'found'; focusView(); }
-    else { calNote = 'manual'; if (!placedAll) active = 0; if (loud) toast('Nicht gefunden – tippe die vier Punkte von Hand', 3500); }
+    if (r.ok) { hand = r.pts; placedAll = true; active = 0; calNote = 'found'; focusView(); toast('Scheibe erkannt', 1500); }
+    else { calNote = 'manual'; placedAll = false; active = 0; toast(loud ? 'Nicht gefunden – ganze Scheibe ins Bild holen' : 'Bitte die vier Punkte antippen', 2500); }
     renderCalTools(); res(r.ok);
   }, 60));
 }
 function exitCal() {
-  mode = 'play'; document.body.classList.remove('cal');
-  $('playTools').hidden = false; $('calTools').hidden = true; drag = null; layout(); focusView();
+  mode = 'play'; document.body.classList.remove('cal'); $('calUI').hidden = true;
+  drag = null; layout(); focusView();
 }
 function renderCalTools() {
-  const p = DC.CAL_PTS[active], L = DC.CAL_LABELS[active];
-  const txt = {
-    search: 'Suche die Scheibe…',
-    found: 'Scheibe erkannt. Liegt das helle Raster genau auf den Ringen und steht die <b>20 oben</b>? Dann <b>Fertig</b>. Sonst Punkte verschieben.',
-    saved: 'Gespeicherte Kalibrierung. Passt das Raster nicht mehr, tippe auf <b>Automatisch</b>.',
-    manual: `Automatisch nicht gefunden. Ist die <b>ganze Scheibe samt schwarzem Rand</b> im Bild? Sonst Zoom verringern und „Automatisch“. Oder tippe den <b>Außenrand des Doppelrings</b> bei der <b>${L}</b> an – wie der rote Punkt auf der kleinen Scheibe.`,
-  }[calNote] || `Tippe im Bild auf den <b>Außenrand des Doppelrings</b> bei der <b>${L}</b> – genau wie der rote Punkt auf der kleinen Scheibe.`;
-  $('calTools').innerHTML = `<div class="calHead"><svg viewBox="-205 -205 410 410" aria-hidden="true">${MINI}<circle cx="${p[0]}" cy="${p[1]}" r="22" fill="#e1283d" stroke="#fff" stroke-width="7"/></svg><div class="calText">${txt}</div></div>
-    <div class="chips">${DC.CAL_LABELS.map((l, i) => `<button type="button" data-c="${i}" class="${i === active ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <button type="button" id="cAuto">Automatisch</button><button type="button" id="cSnap">Einrasten</button><button type="button" id="cZoom">Zoom ${CFG.vz || 1}×</button><button type="button" id="cCancel">Abbrechen</button><button type="button" id="cDone" class="pri">Fertig</button>`;
-  $('cZoom').onclick = zoomStep;
-  $('calTools').querySelector('.chips').onclick = e => { const c = e.target.dataset.c; if (c != null) { active = +c; if (calNote !== 'found') calNote = 'tap'; renderCalTools(); } };
-  $('cAuto').onclick = () => autoCal(true);
-  $('cSnap').onclick = () => snap(true);
-  $('cCancel').onclick = () => { exitCal(); if (!calib) toast('Ohne Kalibrierung zählst du per Antippen'); };
-  $('cDone').onclick = finishCal;
+  const h = $('cHint'), show = !placedAll && (calNote === 'manual' || calNote === 'tap');
+  h.hidden = !show;
+  if (show) { const p = DC.CAL_PTS[active]; h.innerHTML = `<svg viewBox="-205 -205 410 410" role="img" aria-label="Punkt ${DC.CAL_LABELS[active]} antippen">${MINI}<circle cx="${p[0]}" cy="${p[1]}" r="28" fill="#e1283d" stroke="#fff" stroke-width="9"/></svg>`; }
+  const b = $('cAuto'); b.disabled = calNote === 'search'; b.textContent = calNote === 'search' ? '…' : 'Auto';
+  $('cZoom').textContent = `${CFG.vz || 1}×`;
 }
+$('cX').onclick = () => { exitCal(); if (!calib) toast('Ohne Kalibrierung zählst du per Antippen'); };
+$('cAuto').onclick = () => autoCal(true);
+$('cZoom').onclick = zoomStep;
+$('cDone').onclick = () => finishCal();
 function grabFrame() {
   const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(vid, 0, 0);
@@ -1384,20 +1379,20 @@ function grabFrame() {
 function snap(loud) {
   if (!DC.convex(hand)) { if (loud) toast('Die vier Punkte bilden kein Viereck'); return false; }
   const r = DC.refineCalib(grabFrame(), vid.videoWidth, vid.videoHeight, hand);
-  if (r && r.ok) { hand = r.pts; toast(`Eingerastet · ${Math.round(r.q * 100)} % der Felder passen`); return true; }
-  if (loud) toast('Einrasten hat nicht geklappt – Punkte genauer setzen oder Licht verbessern', 3500);
+  if (r && r.ok) { hand = r.pts; toast('Eingerastet', 1500); return true; }
+  if (loud) toast('Einrasten hat nicht geklappt', 2500);
   return false;
 }
 function finishCal() {
   const c = DC.makeCalib(hand, vid.videoWidth, vid.videoHeight);
   if (!c) { toast('Die vier Punkte bilden kein gültiges Viereck'); return; }
   const q = DC.verifyCalib(grabFrame(), vid.videoWidth, vid.videoHeight, c.H);
-  if (q < 0.6 && !finishCal.warned) { finishCal.warned = true; toast('Das Raster passt noch nicht gut auf die Scheibe. Punkte prüfen oder „Einrasten“ – nochmal „Fertig“ übernimmt trotzdem.', 5000); return; }
+  if (q < 0.6 && !finishCal.warned) { finishCal.warned = true; toast('Raster passt nicht gut – „Auto“ oder nochmal „Fertig“', 3500); return; }
   finishCal.warned = false;
   CFG.cal[dimKey()] = hand.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]); saveCfg();
   setCalib(hand); exitCal();
   const va = viewAngle(c);
-  toast(va < 22 ? 'Kalibriert. Die Kamera schaut fast frontal – seitlich oder schräg unten wird es genauer.' : 'Kalibriert – halte kurz still, dann werfen', 4000);
+  toast(va < 22 ? 'Kalibriert – seitlich aufgestellt wird es genauer' : 'Kalibriert', 2500);
 }
 function evPos(e) { const b = ov.getBoundingClientRect(), kk = b.width / (vid.videoWidth || 1); return [(e.clientX - b.left) / kk, (e.clientY - b.top) / kk]; }
 ov.addEventListener('pointerdown', e => {
@@ -1424,7 +1419,7 @@ const endDrag = e => {
   if (placedAll && d.i >= 0 && d.i !== active) { active = d.i; renderCalTools(); return; }
   hand[active] = [d.sx, d.sy];
   if (calNote !== 'found') calNote = 'tap';
-  if (!placedAll) { if (active === 3) { placedAll = true; snap(false); } else active++; }
+  if (!placedAll) { if (active === 3) { placedAll = true; if (snap(false)) calNote = 'found'; } else active++; }
   renderCalTools();
 };
 ov.addEventListener('pointerup', endDrag); ov.addEventListener('pointercancel', endDrag);
@@ -1575,10 +1570,32 @@ function paintDebug() {
   x.putImageData(im, 0, 0);
 }
 
+/* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
+const APP_VERSION = '05dad0c762';
+let updShown = false;
+async function checkUpdate() {
+  let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+  if (framed || location.protocol !== 'https:' || updShown) return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = (await r.json()).v;
+    if (!v || v === APP_VERSION) return;
+    const go = () => location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+    if (screen === 'setup') return go();
+    updShown = true;
+    const el = $('toast'); clearTimeout(toastT);
+    el.innerHTML = 'Neue Version verfügbar <button type="button" id="updGo" class="pri" style="margin-left:10px;min-height:36px">Aktualisieren</button>';
+    el.hidden = false; $('updGo').onclick = go;
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+checkUpdate();
+
 renderSetup();
 if (G && G.won >= 0) G = null;
 requestAnimationFrame(loop);
-window.__dc = { get G() { return G; }, get tracker() { return tracker; }, get calib() { return calib; }, get hand() { return hand; }, get procMs() { return procMs; }, setCalib, CFG };
+window.__dc = { get G() { return G; }, get tracker() { return tracker; }, get calib() { return calib; }, get hand() { return hand; }, get calNote() { return calNote; }, _manual() { calNote = 'manual'; placedAll = false; active = 0; renderCalTools(); }, get procMs() { return procMs; }, setCalib, CFG };
 }
 </script>
 </body>
