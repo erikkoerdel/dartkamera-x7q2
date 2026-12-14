@@ -117,7 +117,10 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
 .cb.pri{background:var(--red);border-color:var(--red)}
 .cb:disabled{opacity:.6}
 #cX{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));padding:0;font-size:18px}
-#cLive{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:14px;min-height:40px}
+#cStill{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:2px;padding:3px;min-height:0;font-size:14px}
+.cseg button{min-height:38px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.75);padding:0 14px;font-weight:600}
+.cseg button.on{background:rgba(255,255,255,.24);color:#fff}
+.cseg #cLive{padding:0 12px;font-size:17px}
 #sCam{min-height:48px;border-radius:12px;border:1px solid var(--line);background:#0f1311;padding:0 12px;font-size:16px;width:100%}
 #cDone{right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));padding:0 26px;min-height:50px;font-size:17px}
 .cbl{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px}
@@ -156,7 +159,7 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
   </div>
   <div id="calUI" hidden>
     <button type="button" class="cb" id="cX" aria-label="Kalibrieren abbrechen">✕</button>
-    <button type="button" class="cb" id="cLive" hidden aria-label="Neues Standbild aufnehmen">Standbild ↻</button>
+    <div class="cb cseg" id="cStill" role="group" aria-label="Bild beim Kalibrieren"><button type="button" data-m="0">Live</button><button type="button" data-m="1">Standbild</button><button type="button" id="cLive" hidden aria-label="Neues Standbild aufnehmen">↻</button></div>
     <div id="cHint" hidden></div>
     <div class="cbl"><button type="button" class="cb" id="cAuto">Auto</button><button type="button" class="cb" id="cZoom" aria-label="Ansicht vergrößern">1×</button></div>
     <div class="zpill" id="hwZoom" hidden><span>Zoom</span><input type="range" id="zr" aria-label="Kamera-Zoom"><span id="zv"></span></div>
@@ -1581,16 +1584,29 @@ const MINI = boardSVG(REAL, false).replace('<g id="pickMark"></g>', '');
 // Standbild: Punkte werden auf einem ruhigen Bild gesetzt, Wackeln beim Tippen spielt keine Rolle
 const still = $('still'), sctx = still.getContext('2d', { willReadFrequently: true });
 let stillData = null, freezeT = 0;
+// Standbild ist ein Schalter: am Laptop standardmäßig aus, am Handy (Tippen wackelt) an
+const stillOn = () => CFG.still != null ? !!CFG.still : !matchMedia('(pointer: fine)').matches;
+function renderStill() {
+  $('cStill').querySelectorAll('[data-m]').forEach(b => { const on = (b.dataset.m === '1') === stillOn(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+  $('cLive').hidden = !(stillOn() && stillData);
+}
+$('cStill').onclick = e => {
+  const b = e.target.closest('[data-m]'); if (!b) return;
+  const on = b.dataset.m === '1';
+  if (on !== stillOn()) { CFG.still = on; saveCfg(); }
+  if (on) { if (!stillData) freezeSoon(150); } else unfreeze();
+  renderStill();
+};
 function freeze() {
   still.width = vid.videoWidth; still.height = vid.videoHeight;
   sctx.drawImage(vid, 0, 0);
   stillData = sctx.getImageData(0, 0, still.width, still.height).data;
-  still.hidden = false; $('cLive').hidden = false; ovDirty = true;
+  still.hidden = false; ovDirty = true; renderStill();
 }
-function unfreeze() { clearTimeout(freezeT); stillData = null; still.hidden = true; $('cLive').hidden = true; }
+function unfreeze() { clearTimeout(freezeT); stillData = null; still.hidden = true; renderStill(); }
 function freezeSoon(ms, then) {
   clearTimeout(freezeT);
-  freezeT = setTimeout(() => { if (mode !== 'cal' || !camOn) return; freeze(); if (then) then(); }, ms);
+  freezeT = setTimeout(() => { if (mode !== 'cal' || !camOn) return; if (stillOn()) freeze(); if (then) then(); }, ms);
 }
 function enterCal() {
   if (!camOn) { toast('Ohne Kamera gibt es nichts zu kalibrieren'); return; }
@@ -1615,10 +1631,10 @@ function autoCal(loud, haveFrame) {
       else { calNote = 'manual'; placedAll = false; active = 0; toast(loud ? 'Nicht gefunden – ganze Scheibe ins Bild holen' : 'Bitte die vier Punkte antippen', 2500); }
       renderCalTools(); res(r.ok);
     };
-    if (haveFrame && stillData) setTimeout(run, 30); else { unfreeze(); freezeSoon(600, run); }
+    if ((haveFrame && stillData) || !stillOn()) setTimeout(run, 30); else { unfreeze(); freezeSoon(600, run); }
   });
 }
-$('cLive').onclick = () => { unfreeze(); freezeSoon(600); };
+$('cLive').onclick = e => { e.stopPropagation(); unfreeze(); freezeSoon(600); };
 function exitCal() {
   mode = 'play'; document.body.classList.remove('cal'); $('calUI').hidden = true; unfreeze();
   drag = null; layout(); focusView();
@@ -1901,7 +1917,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = '42c51ee507';
+const APP_VERSION = '3116124873';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
