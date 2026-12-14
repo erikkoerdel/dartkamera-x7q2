@@ -130,6 +130,18 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
 .zpill{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;width:min(36vw,300px);min-height:46px;padding:0 16px;border-radius:999px;background:rgba(10,12,11,.7);color:#fff;font-size:14px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .zpill input{flex:1;min-width:0;accent-color:var(--red)}
 #evPill{bottom:calc(68px + env(safe-area-inset-bottom))}
+#cRings.on{background:#efe4c6;color:#111;border-color:#efe4c6}
+#ringUI{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom));width:min(94vw,460px);background:rgba(10,12,11,.86);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:8px 14px 10px;color:#fff;display:grid;gap:0;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#ringUI[hidden]{display:none}
+#ringUI .hd{display:flex;align-items:center;gap:6px;margin-bottom:2px}
+#ringUI .hd b{flex:1;font-size:15px}
+#ringUI .hd button{min-height:36px;padding:0 12px;border-radius:999px;font-size:14px;background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#fff}
+#ringUI .rr{display:grid;grid-template-columns:7.2em minmax(0,1fr) 5.4em;align-items:center;gap:8px;font-size:14px;min-height:34px}
+#ringUI .rr input{width:100%;accent-color:var(--red)}
+#ringUI .rr output{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.85)}
+#ringUI .rr.hi span{color:#ff6b7a}
+body.rings #hwZoom,body.rings #evPill{display:none}
+@media (max-height:560px) and (orientation:landscape){#ringUI{left:auto;right:calc(12px + env(safe-area-inset-right));transform:none;top:calc(10px + env(safe-area-inset-top));bottom:auto;width:min(48vw,400px);padding:6px 12px 6px}#ringUI .rr{min-height:28px}#ringUI .hd button{min-height:32px}}
 @media (orientation:portrait){.zpill{bottom:calc(76px + env(safe-area-inset-bottom));width:min(84vw,340px)}#evPill{bottom:calc(130px + env(safe-area-inset-bottom))}}
 #pill{position:absolute;left:10px;top:10px;background:rgba(10,12,11,.78);border-radius:999px;padding:6px 12px 6px 28px;font-size:14px;font-weight:600;pointer-events:none}
 #pill::before{content:"";position:absolute;left:11px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--pc,#888)}
@@ -161,7 +173,15 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
     <button type="button" class="cb" id="cX" aria-label="Kalibrieren abbrechen">✕</button>
     <div class="cb cseg" id="cStill" role="group" aria-label="Bild beim Kalibrieren"><button type="button" data-m="0">Live</button><button type="button" data-m="1">Standbild</button><button type="button" id="cLive" hidden aria-label="Neues Standbild aufnehmen">↻</button></div>
     <div id="cHint" hidden></div>
-    <div class="cbl"><button type="button" class="cb" id="cAuto">Auto</button><button type="button" class="cb" id="cZoom" aria-label="Ansicht vergrößern">1×</button></div>
+    <div class="cbl"><button type="button" class="cb" id="cAuto">Auto</button><button type="button" class="cb" id="cZoom" aria-label="Ansicht vergrößern">1×</button><button type="button" class="cb" id="cRings" aria-expanded="false">Ringe</button></div>
+    <div id="ringUI" hidden role="group" aria-label="Ringbreiten der Scheibe">
+      <div class="hd"><b>Ringe anpassen</b><button type="button" id="rMeasure">Messen</button><button type="button" id="rStd">Standard</button><button type="button" id="rClose" aria-label="Ringe schließen">✕</button></div>
+      <label class="rr" data-k="dw"><span>Doppel-Breite</span><input type="range" min="4" max="16" step="0.1"><output></output></label>
+      <label class="rr" data-k="to"><span>Triple außen</span><input type="range" min="95" max="122" step="0.1"><output></output></label>
+      <label class="rr" data-k="tw"><span>Triple-Breite</span><input type="range" min="4" max="16" step="0.1"><output></output></label>
+      <label class="rr" data-k="bu"><span>Bull (25)</span><input type="range" min="12" max="22" step="0.1"><output></output></label>
+      <label class="rr" data-k="be"><span>Bullseye</span><input type="range" min="4" max="9" step="0.1"><output></output></label>
+    </div>
     <div class="zpill" id="hwZoom" hidden><span>Zoom</span><input type="range" id="zr" aria-label="Kamera-Zoom"><span id="zv"></span></div>
     <div class="zpill" id="evPill" hidden><span>Licht</span><input type="range" id="evr" aria-label="Helligkeit"><span id="evv"></span></div>
     <button type="button" class="cb pri" id="cDone">Fertig</button>
@@ -194,7 +214,10 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
 .state{margin:4px 2px 0;font-size:14px;color:var(--mute);min-height:21px}
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .acts button{min-height:56px;font-weight:600}
-.last{font-size:14px;color:var(--mute);padding:0 4px}
+.last{font-size:14px;color:var(--mute);padding:0 4px;min-height:36px;background:none;border:0;text-align:left;border-radius:10px}
+.last u{text-decoration:none;color:var(--cream);white-space:nowrap;margin-left:6px}
+.last[hidden]{display:none}
+.slot:not(.empty)::before{content:"✎";position:absolute;right:7px;top:3px;font-size:12px;font-family:system-ui,sans-serif;font-weight:400;opacity:.35}
 /* Laptop/Monitor: Kamerabild groß */
 @media (orientation:landscape) and (min-width:1000px) and (min-height:621px){
   #game{max-width:1700px;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
@@ -251,7 +274,7 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
       <button id="bAdd" type="button">Eintragen</button>
       <button id="bNext" type="button" class="pri">Weiter</button>
     </div>
-    <div class="last" id="last"></div>
+    <button type="button" class="last" id="last" hidden></button>
   </div>
 </section>
 
@@ -288,9 +311,17 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
   <div class="row"><button id="pMiss" type="button">Miss</button><button id="pCancel" type="button">Abbrechen</button></div>
 </div></dialog>
 
+<dialog id="dPrev"><div class="dlg">
+  <h2>Aufnahme korrigieren</h2>
+  <p class="note" id="prevInfo" style="margin:0"></p>
+  <div class="slots" id="prevSlots"></div>
+  <div class="row"><button id="prevClose" type="button" class="pri" style="flex:1">Fertig</button></div>
+</div></dialog>
+
 <dialog id="dSet"><div class="dlg">
   <h2>Einstellungen</h2>
   <div class="rng"><label for="sSens">Empfindlichkeit <span id="vSens"></span></label><input type="range" id="sSens" min="1" max="9" step="1"></div>
+  <p class="note" style="margin:-4px 0 0">Wird ein Dart nicht erkannt: <b>höher</b> stellen (zählt auch schwache Bildänderungen). Meldet die Kamera Darts, wo keine sind (Schatten, Licht flackert): <b>niedriger</b>. Standard ist 5.</p>
   <div class="rng"><label for="sTip">Spitzen-Korrektur <span id="vTip"></span></label><input type="range" id="sTip" min="-10" max="30" step="1"></div>
   <p class="note" style="margin:0">Liegt die Markierung im Kamerabild hinter der Spitze (Richtung Flight), Wert erhöhen; liegt sie davor, verringern.</p>
   <label class="sw">Ansage der Punkte <input type="checkbox" id="sVoice"></label>
@@ -323,6 +354,14 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
 'use strict';
 const ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
 const RING = { dbull: 6.35, bull: 15.9, tIn: 99, tOut: 107, dIn: 162, dOut: 170 };
+const RING_STD = Object.assign({}, RING);
+// Ringmaße der eigenen Scheibe (mm, Außenrand Doppel bleibt 170 = Kalibrier-Bezug)
+function setRings(o) {
+  const r = Object.assign({}, RING_STD, o || {});
+  const ok = r.dbull > 2 && r.bull > r.dbull + 2 && r.tIn > r.bull + 30 && r.tOut > r.tIn + 3 && r.dIn > r.tOut + 20 && r.dIn < 167;
+  Object.assign(RING, ok ? r : RING_STD, { dOut: 170 });
+  return ok;
+}
 // Kalibrierpunkte: wo der Segmentdraht auf den Außenrand des Doppelrings trifft (Board-mm, y nach unten)
 // 20|1 bei 81°, 6|10 bei -9°, 3|19 bei -99°, 11|14 bei 171° – genau 90° auseinander
 const calPt = deg => [170 * Math.cos(deg * Math.PI / 180), -170 * Math.sin(deg * Math.PI / 180)];
@@ -552,35 +591,34 @@ function verifyCalib(img, W, Hh, H, mono) {
   const at = (r, deg) => { const o = [0, 0, 0], a = deg * Math.PI / 180, p = apply(H, r * Math.cos(a), -r * Math.sin(a)); return col(p[0], p[1], o) ? o : null; };
   for (let i = 0; i < 20; i++) {
     const c = 90 - 18 * i, ev = i % 2 === 0;
-    for (const r of [60, 135]) {
+    for (const r of [(RING.bull + RING.tIn) / 2, (RING.tOut + RING.dIn) / 2]) {
       const a = at(r, c), b = at(r, c - 18); n++;
       if (a && b && (ev ? darker(a, b) : darker(b, a))) ok++;
     }
-    if (!mono) for (const r of [103, 166]) { const a = at(r, c); n++; if (a && (ev ? isRed(a) : isGreen(a))) ok++; }
+    if (!mono) for (const r of [(RING.tIn + RING.tOut) / 2, (RING.dIn + RING.dOut) / 2]) { const a = at(r, c); n++; if (a && (ev ? isRed(a) : isGreen(a))) ok++; }
   }
   return ok / n;
 }
-function refineCalib(img, W, Hh, pts, iters = 5, mono = false) {
-  let H = homography(CAL_PTS, pts); if (!H) return null;
-  const col = sampler(img, W, Hh), q0 = verifyCalib(img, W, Hh, H, mono);
+// Erwartete Farbwechsel innen→außen: ev = Segment mit schwarzem Single/rotem Ring, sonst creme/grün
+const EDGE_COL = {
+  dOut: ev => ev ? (i, o) => isRed(i) && darker(o, i) : (i, o) => isGreen(i) && darker(o, i),
+  dIn: ev => ev ? (i, o) => darker(i, o) && isRed(o) : (i, o) => isCream(i) && isGreen(o),
+  tOut: ev => ev ? (i, o) => isRed(i) && darker(o, i) : (i, o) => isGreen(i) && isCream(o),
+  tIn: ev => ev ? (i, o) => darker(i, o) && isRed(o) : (i, o) => isCream(i) && isGreen(o),
+  bull: () => (i, o) => isGreen(i) && !isGreen(o),
+  dbull: () => (i, o) => isRed(i) && isGreen(o),
+};
+const EDGE_MONO = {
+  dOut: () => (i, o) => darker(o, i),
+  dIn: ev => ev ? (i, o) => darker(i, o) : null,
+  tOut: ev => ev ? (i, o) => darker(o, i) : null,
+  tIn: ev => ev ? (i, o) => darker(i, o) : null,
+};
+const idxAt = deg => ((Math.round((90 - deg) / 18) % 20) + 20) % 20;
+// Profil abtasten, stärkste Kante mit passendem Farbwechsel (subpixel) suchen
+function makeEdge(col) {
   const prof = [], tmp = [0, 0, 0];
-  const L = cL, red = isRed, green = isGreen, cream = isCream;
-  // Erwartete Farbwechsel: even=Segment mit schwarzem Single/rotem Ring, odd=creme/grün
-  const kinds = {
-    170: ev => ev ? (i, o) => red(i) && darker(o, i) : (i, o) => green(i) && darker(o, i),
-    162: ev => ev ? (i, o) => darker(i, o) && red(o) : (i, o) => cream(i) && green(o),
-    107: ev => ev ? (i, o) => red(i) && darker(o, i) : (i, o) => green(i) && cream(o),
-    99: ev => ev ? (i, o) => darker(i, o) && red(o) : (i, o) => cream(i) && green(o),
-  };
-  const kindsMono = {
-    170: () => (i, o) => darker(o, i),
-    162: ev => ev ? (i, o) => darker(i, o) : null,
-    107: ev => ev ? (i, o) => darker(o, i) : null,
-    99: ev => ev ? (i, o) => darker(i, o) : null,
-  };
-  const idxAt = deg => ((Math.round((90 - deg) / 18) % 20) + 20) % 20;
-  // Profil abtasten, stärkste Kante mit passendem Farbwechsel (subpixel) suchen
-  const edge = (fn, n, ok) => {
+  return (fn, n, ok, minG = 50) => {
     prof.length = 0;
     for (let k = 0; k < n; k++) { const p = fn(k); if (!col(p[0], p[1], tmp)) return null; prof.push(tmp.slice()); }
     const P = [[0, 0, 0]];
@@ -593,17 +631,49 @@ function refineCalib(img, W, Hh, pts, iters = 5, mono = false) {
       if (!ok(mean(k - 6, k - 1), mean(k + 2, k + 7))) continue;
       best = g[k]; bk = k;
     }
-    if (bk < 0 || best < 50) return null;
+    if (bk < 0 || best < minG) return null;
     const a = g[bk - 1], b = g[bk], c = g[bk + 1], den = a - 2 * b + c;
     return bk + (den < 0 ? 0.5 * (a - c) / den : 0);
   };
+}
+// Ringbreiten der eigenen Scheibe im Bild messen (H: Board-mm → Bild, aus der Kalibrierung)
+function measureRings(img, W, Hh, H) {
+  const edge = makeEdge(sampler(img, W, Hh)), st = 0.25, out = {}, cnt = {};
+  const med = a => { const b = a.slice().sort((x, y) => x - y), n = b.length; return n % 2 ? b[n >> 1] : (b[n / 2 - 1] + b[n / 2]) / 2; };
+  const scan = (key, r0, r1) => {
+    const vals = [], n = Math.round((r1 - r0) / st) + 1;
+    for (let j = 0; j < 120; j++) {
+      const deg = (j + 0.5) * 3, off = ((deg - 9) % 18 + 18) % 18;
+      if (key !== 'bull' && key !== 'dbull' && (off < 2.5 || off > 15.5)) continue;
+      const ok = EDGE_COL[key](idxAt(deg) % 2 === 0), th = deg * Math.PI / 180, cs = Math.cos(th), sn = -Math.sin(th);
+      const k = edge(i => { const r = r0 + i * st; return apply(H, r * cs, r * sn); }, n, ok, 40);
+      if (k !== null) vals.push(r0 + k * st);
+    }
+    cnt[key] = vals.length;
+    if (vals.length < (key === 'bull' || key === 'dbull' ? 30 : 25)) return null;
+    // robust: Median, dann nur Werte nahe am Median mitteln
+    const m = med(vals), near = vals.filter(v => Math.abs(v - m) < 1.5);
+    return near.length >= vals.length * 0.5 ? near.reduce((a, b) => a + b, 0) / near.length : null;
+  };
+  const dIn = scan('dIn', 148, 168.5);
+  const tOut = scan('tOut', 96, 120);
+  const tIn = tOut ? scan('tIn', Math.max(80, tOut - 17), tOut - 3) : null;
+  const bull = scan('bull', 10, 24);
+  const dbull = bull ? scan('dbull', 3, Math.min(10, bull - 3)) : null;
+  for (const [k, v] of Object.entries({ dIn, tOut, tIn, bull, dbull })) if (v != null) out[k] = Math.round(v * 10) / 10;
+  return { rings: out, n: cnt };
+}
+function refineCalib(img, W, Hh, pts, iters = 5, mono = false) {
+  let H = homography(CAL_PTS, pts); if (!H) return null;
+  const col = sampler(img, W, Hh), q0 = verifyCalib(img, W, Hh, H, mono);
+  const edge = makeEdge(col);
   let used = 0, rms = 0;
   for (let it = 0; it < iters; it++) {
     const win = [12, 7, 4, 3, 3][Math.min(it, 4)], st = 0.35, obs = [];
-    for (const Rk of [99, 107, 162, 170]) for (let j = 0; j < 80; j++) {
-      const deg = (j + 0.5) * 4.5, off = ((deg - 9) % 18 + 18) % 18;
+    for (const key of ['tIn', 'tOut', 'dIn', 'dOut']) for (let j = 0; j < 80; j++) {
+      const Rk = RING[key], deg = (j + 0.5) * 4.5, off = ((deg - 9) % 18 + 18) % 18;
       if (off < 2 || off > 16) continue;
-      const ok = (mono ? kindsMono : kinds)[Rk](idxAt(deg) % 2 === 0);
+      const ok = (mono ? EDGE_MONO : EDGE_COL)[key](idxAt(deg) % 2 === 0);
       if (!ok) continue;
       const th = deg * Math.PI / 180, cs = Math.cos(th), sn = -Math.sin(th), n = Math.round(2 * win / st) + 1;
       const k = edge(i => { const r = Rk - win + i * st; return apply(H, r * cs, r * sn); }, n, ok);
@@ -736,14 +806,14 @@ function autoDetect(img, W, Hh) {
       const keep = pts.filter((_, i) => res[i] <= lim);
       const el2 = fitEllipse(keep); if (!el2) break; el = el2;
     }
-    for (const Redge of [170, 107]) {
+    for (const Redge of [170, RING.tOut]) {
       const A = (al, x, y) => { const ca = Math.cos(al), sa = Math.sin(al), u = (ca * x - sa * y) / Redge, v = (sa * x + ca * y) / Redge; return [el.cx + el.M[0] * u + el.M[1] * v, el.cy + el.M[2] * u + el.M[3] * v]; };
       const sc2 = [];
       for (let d = 0; d < 360; d++) {
         const al = d * Math.PI / 180; let s = 0;
         for (let k = 0; k < 20; k++) {
           const th = (90 - 18 * k) * Math.PI / 180, ex = k % 2 === 0 ? 1 : 2;
-          for (const r of [166, 103]) { const p = A(al, r * Math.cos(th), -r * Math.sin(th)), q = clsAt(p[0], p[1]); if (q === ex) s++; else if (q) s--; }
+          for (const r of [(RING.dIn + RING.dOut) / 2, (RING.tIn + RING.tOut) / 2]) { const p = A(al, r * Math.cos(th), -r * Math.sin(th)), q = clsAt(p[0], p[1]); if (q === ex) s++; else if (q) s--; }
         }
         const up = A(al, 0, -170), cc = A(al, 0, 0), vx = up[0] - cc[0], vy = up[1] - cc[1];
         sc2.push({ al, s, up: -vy / Math.hypot(vx, vy) });
@@ -1109,7 +1179,7 @@ const CHECKOUT = (function () {
   };
 })();
 
-const api = { ORDER, RING, CAL_PTS, CAL_LABELS, OLD_CAL_PTS, mk, scoreAt, homography, inv3, apply, camModel, camProject, camHs,
+const api = { ORDER, RING, RING_STD, setRings, measureRings, CAL_PTS, CAL_LABELS, OLD_CAL_PTS, mk, scoreAt, homography, inv3, apply, camModel, camProject, camHs,
   convex, makeCalib, makeRoi, refineCalib, refineAny, verifyCalib, autoDetect, fitEllipse, lsqHomography, diffMask, motion, clean, Tracker, evalLeg, CHECKOUT };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DC = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -1134,6 +1204,7 @@ if ((CFG.calV || 1) < 2) {
   }
   CFG.calV = 2; saveCfg();
 }
+DC.setRings(CFG.rings);
 let G = store.get('dartcam.game', null);
 const saveGame = () => store.set('dartcam.game', G);
 
@@ -1164,7 +1235,7 @@ function boardSVG(R, pick) {
 $('heroBoard').innerHTML = boardSVG(REAL, false);
 $('pickBoard').innerHTML = boardSVG(SCHEM, true);
 function schemR(r) {
-  const a = [0, ...REAL], b = [0, ...SCHEM];
+  const R = DC.RING, a = [0, R.dbull, R.bull, R.tIn, R.tOut, R.dIn, R.dOut, 200], b = [0, ...SCHEM];
   for (let i = 1; i < a.length; i++) if (r <= a[i]) return b[i - 1] + (r - a[i - 1]) / (a[i] - a[i - 1]) * (b[i] - b[i - 1]);
   return SCHEM[6];
 }
@@ -1293,7 +1364,8 @@ function render() {
   $('state').textContent = G.won >= 0 ? '' : t.done ? `Darts ziehen – dann ist ${nextName} dran` : `${G.players[t.p].name} wirft · Dart ${t.darts.length + 1}${t.darts.length ? ' · Weiter zählt den Rest als Miss' : ''}`;
   $('bAdd').disabled = t.done || G.won >= 0;
   const prev = G.turns.length > 1 ? G.turns[G.turns.length - 2] : null;
-  $('last').textContent = prev ? `Vorher: ${G.players[prev.p].name} – ${prev.darts.map(d => d.l).join(' ')} = ${prev.bust ? 'Bust' : prev.sum}` : '';
+  $('last').hidden = !prev;
+  if (prev) $('last').innerHTML = `Vorher: ${esc(G.players[prev.p].name)} – ${esc(prev.darts.map(d => d.l).join(' ') || '–')} = ${prev.bust ? 'Bust' : prev.sum}<u>✎ ändern</u>`;
   setPill();
 }
 $('slots').onclick = e => {
@@ -1306,11 +1378,11 @@ $('bNext').onclick = () => { nextTurn(); clearMarks(); };
 $('bUndo').onclick = undo;
 
 /* ---------- Board-Picker ---------- */
-let pickIdx = -1;
-function openPick(i) {
-  pickIdx = i;
-  const t = cur(), d = i >= 0 ? t.darts[i] : null;
-  $('pickTitle').textContent = i >= 0 ? `Dart ${i + 1} korrigieren` : 'Dart eintragen';
+let pickIdx = -1, pickT = -1;
+function openPick(i, ti) {
+  pickIdx = i; pickT = ti == null ? G.turns.length - 1 : ti;
+  const t = G.turns[pickT], d = i >= 0 ? t.darts[i] : null, prev = pickT < G.turns.length - 1;
+  $('pickTitle').textContent = i >= 0 ? `Dart ${i + 1} korrigieren` : prev ? `Dart ${t.darts.length + 1} nachtragen` : 'Dart eintragen';
   let m = '';
   if (d && d.bx != null) {
     const r = Math.hypot(d.bx, d.by), a = Math.atan2(d.by, d.bx), R = schemR(r);
@@ -1321,6 +1393,7 @@ function openPick(i) {
 }
 function picked(d) {
   $('dPick').close();
+  if (pickT >= 0 && pickT < G.turns.length - 1) return pickedPrev(d);
   const t = cur();
   if (pickIdx >= 0 && t.darts[pickIdx]) {
     const o = t.darts[pickIdx]; t.darts[pickIdx] = Object.assign(d, { src: 'man', ix: o.ix, iy: o.iy });
@@ -1328,9 +1401,37 @@ function picked(d) {
   }
   else addDart(Object.assign(d, { src: 'man' }));
 }
+// Frühere Aufnahme ändern (z. B. Dart nicht erkannt und schon gezogen)
+function pickedPrev(d) {
+  const t = G.turns[pickT];
+  if (pickIdx >= 0 && t.darts[pickIdx]) t.darts[pickIdx] = Object.assign(d, { src: 'man' });
+  else if (t.darts.length < 3) t.darts.push(Object.assign(d, { src: 'man' }));
+  DC.evalLeg(G);
+  if (t.win) { // Aufnahme ist jetzt ein Checkout: spätere Aufnahmen verwerfen
+    G.turns.length = pickT + 1; t.said = false; clearMarks(); after(); return;
+  }
+  saveGame(); render(); openPrev();
+}
+function openPrev() {
+  if (G.turns.length < 2) return;
+  const ti = G.turns.length - 2, t = G.turns[ti]; DC.evalLeg(G);
+  $('prevInfo').textContent = `${G.players[t.p].name} – Dart antippen und richtigen Wert wählen`;
+  let h = '';
+  for (let i = 0; i < 3; i++) { const d = t.darts[i]; h += `<button type="button" class="slot${d ? '' : ' empty'}" data-i="${i}"${!d && i > t.darts.length ? ' disabled' : ''}>${d ? esc(d.l) : '·'}</button>`; }
+  h += `<div class="sum${t.bust ? ' bust' : ''}"><b>${t.bust ? 'Bust' : t.sum}</b><span>${t.bust ? 'überworfen' : 'Aufnahme'}</span></div>`;
+  $('prevSlots').innerHTML = h;
+  if (!$('dPrev').open) $('dPrev').showModal();
+}
+$('last').onclick = openPrev;
+$('prevClose').onclick = () => $('dPrev').close();
+$('prevSlots').onclick = e => {
+  const b = e.target.closest('[data-i]'); if (!b || b.disabled) return;
+  const ti = G.turns.length - 2, t = G.turns[ti], i = +b.dataset.i;
+  $('dPrev').close(); openPick(i < t.darts.length ? i : -1, ti);
+};
 $('pickBoard').onclick = e => { const p = e.target.closest('[data-n]'); if (p) picked(DC.mk(+p.dataset.n, +p.dataset.m)); };
 $('pMiss').onclick = () => picked(DC.mk(0, 0));
-$('pCancel').onclick = () => $('dPick').close();
+$('pCancel').onclick = () => { $('dPick').close(); if (pickT >= 0 && G && pickT < G.turns.length - 1) openPrev(); };
 
 /* ---------- Einstellungen ---------- */
 const thrOf = s => Math.round(60 * Math.pow(1.3, 5 - s));
@@ -1636,7 +1737,7 @@ function autoCal(loud, haveFrame) {
 }
 $('cLive').onclick = e => { e.stopPropagation(); unfreeze(); freezeSoon(600); };
 function exitCal() {
-  mode = 'play'; document.body.classList.remove('cal'); $('calUI').hidden = true; unfreeze();
+  mode = 'play'; document.body.classList.remove('cal'); $('calUI').hidden = true; unfreeze(); showRings(false);
   drag = null; layout(); focusView();
 }
 function renderCalTools() {
@@ -1647,6 +1748,51 @@ function renderCalTools() {
   $('cZoom').textContent = `${CFG.vz || 1}×`;
 }
 $('cX').onclick = () => { exitCal(); if (!calib) toast('Ohne Kalibrierung zählst du per Antippen'); };
+// Ringbreiten der eigenen Scheibe (gelten für alle Kameras – es ist ja dieselbe Scheibe)
+let ringsOpen = false, ringHi = [];
+const mmTxt = v => (+v).toFixed(1).replace('.', ',') + ' mm';
+const ringRows = { dw: ['dIn'], to: ['tOut', 'tIn'], tw: ['tIn'], bu: ['bull'], be: ['dbull'] };
+function ringVals() { const R = DC.RING; return { dw: 170 - R.dIn, to: R.tOut, tw: R.tOut - R.tIn, bu: R.bull, be: R.dbull }; }
+function syncRings() {
+  const v = ringVals();
+  document.querySelectorAll('#ringUI .rr').forEach(row => { const k = row.dataset.k, inp = row.querySelector('input'); inp.value = v[k]; row.querySelector('output').textContent = mmTxt(v[k]); row.classList.toggle('hi', ringHi === ringRows[k]); });
+}
+function applyRings(o, save = true) {
+  if (!DC.setRings(o)) return false;
+  const R = DC.RING; CFG.rings = { dbull: R.dbull, bull: R.bull, tIn: R.tIn, tOut: R.tOut, dIn: R.dIn };
+  const std = DC.RING_STD; if (Object.keys(CFG.rings).every(k => Math.abs(CFG.rings[k] - std[k]) < 0.05)) CFG.rings = null;
+  if (save) saveCfg();
+  ovDirty = true; syncRings(); return true;
+}
+function showRings(on) {
+  ringsOpen = on; $('ringUI').hidden = !on; $('cRings').classList.toggle('on', on); $('cRings').setAttribute('aria-expanded', on);
+  document.body.classList.toggle('rings', on); ringHi = []; syncRings();
+}
+$('cRings').onclick = () => showRings(!ringsOpen);
+$('rClose').onclick = () => showRings(false);
+$('ringUI').addEventListener('input', e => {
+  const row = e.target.closest('.rr'); if (!row) return;
+  const k = row.dataset.k, x = +e.target.value, v = ringVals();
+  v[k] = x; ringHi = ringRows[k];
+  applyRings({ dIn: 170 - v.dw, tOut: v.to, tIn: v.to - v.tw, bull: v.bu, dbull: v.be }, false);
+});
+$('ringUI').addEventListener('change', () => saveCfg());
+$('ringUI').addEventListener('pointerdown', e => { const row = e.target.closest('.rr'); if (row) { ringHi = ringRows[row.dataset.k]; syncRings(); } });
+$('rStd').onclick = () => { ringHi = []; applyRings({}); toast('Standardmaße'); };
+$('rMeasure').onclick = () => {
+  if (!placedAll || !DC.convex(hand)) { toast('Erst die vier Punkte setzen'); return; }
+  const W = vid.videoWidth, Hh = vid.videoHeight, fr = grabFrame(), names = { dIn: 'Doppel', tOut: 'Triple', bull: 'Bull' };
+  let m = DC.measureRings(fr, W, Hh, DC.homography(DC.CAL_PTS, hand));
+  if (!Object.keys(m.rings).length) { toast('Ringe nicht erkannt – bitte mit den Reglern einstellen', 3500); return; }
+  applyRings(Object.assign({}, DC.RING, m.rings), false);
+  // mit den neuen Maßen nochmal einrasten und nachmessen
+  const r = DC.refineAny(fr, W, Hh, hand); if (r && r.ok) hand = r.pts;
+  m = DC.measureRings(fr, W, Hh, DC.homography(DC.CAL_PTS, hand));
+  if (Object.keys(m.rings).length) applyRings(Object.assign({}, DC.RING, m.rings), false);
+  saveCfg(); ringHi = []; syncRings();
+  const R = DC.RING, miss = ['dIn', 'tOut', 'bull'].filter(k => m.rings[k] == null).map(k => names[k]);
+  toast(`Gemessen: Doppel ${mmTxt(170 - R.dIn)}, Triple ${mmTxt(R.tOut - R.tIn)}` + (miss.length ? ` – ${miss.join(', ')} nicht gefunden` : ''), 4000);
+};
 $('cAuto').onclick = () => autoCal(true);
 $('cZoom').onclick = zoomStep;
 $('cDone').onclick = () => finishCal();
@@ -1755,7 +1901,7 @@ ov.addEventListener('pointerup', endDrag); ov.addEventListener('pointercancel', 
 $('bCal').onclick = enterCal;
 let nudgeUntil = 0;
 addEventListener('keydown', e => {
-  if (mode !== 'cal' || document.querySelector('dialog[open]')) return;
+  if (mode !== 'cal' || document.querySelector('dialog[open]') || (e.target.closest && e.target.closest('input,select,textarea'))) return;
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (d) {
     const s = e.shiftKey ? 4 : 0.5; hand[active] = [hand[active][0] + d[0] * s, hand[active][1] + d[1] * s];
@@ -1791,7 +1937,7 @@ function loop(now) {
 function onTrack(e) {
   if (e.type === 'ready') { if (!tracker.quiet) toast('Leere Scheibe erfasst – los geht’s'); tracker.quiet = false; return; }
   if (e.type === 'reset') { toast('Bild hat sich verändert – Referenz neu gesetzt'); if (!tracker.onBoard) lastDrift = -1e9; return; }
-  const busy = screen !== 'game' || $('dPick').open || $('dSet').open || $('dWin').open;
+  const busy = screen !== 'game' || $('dPick').open || $('dPrev').open || $('dSet').open || $('dWin').open;
   if (e.type === 'shift') { driftCheck(true); return; }
   if (e.type === 'big') { geoCheck(); return; }
   if (e.type === 'removed') {
@@ -1828,14 +1974,16 @@ function setPill() {
 
 /* ---------- Overlay zeichnen ---------- */
 const octx = ov.getContext('2d');
+function circPath(ctx, H, r) {
+  for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, p = DC.apply(H, r * Math.cos(a), r * Math.sin(a)); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+}
 function gridPath(ctx, H) {
   const P = (x, y) => DC.apply(H, x, y);
   ctx.beginPath();
-  for (const r of [6.35, 15.9, 99, 107, 162, 170]) {
-    for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, p = P(r * Math.cos(a), r * Math.sin(a)); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
-  }
+  const RG = DC.RING;
+  for (const r of [RG.dbull, RG.bull, RG.tIn, RG.tOut, RG.dIn, RG.dOut]) circPath(ctx, H, r);
   for (let i = 0; i < 20; i++) {
-    const a = (99 - 18 * i) * Math.PI / 180, p0 = P(15.9 * Math.cos(a), -15.9 * Math.sin(a)), p1 = P(170 * Math.cos(a), -170 * Math.sin(a));
+    const a = (99 - 18 * i) * Math.PI / 180, p0 = P(RG.bull * Math.cos(a), -RG.bull * Math.sin(a)), p1 = P(170 * Math.cos(a), -170 * Math.sin(a));
     ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]);
   }
 }
@@ -1851,6 +1999,7 @@ function draw() {
     const H = DC.convex(hand) ? DC.homography(DC.CAL_PTS, hand) : null;
     if (H) {
       ctx.strokeStyle = 'rgba(239,228,198,.85)'; ctx.lineWidth = 1.2 * lw; gridPath(ctx, H); ctx.stroke();
+      if (ringsOpen && ringHi.length) { ctx.beginPath(); for (const key of ringHi) circPath(ctx, H, DC.RING[key]); ctx.strokeStyle = '#ff3b52'; ctx.lineWidth = 2 * lw; ctx.stroke(); }
       ctx.fillStyle = '#efe4c6'; ctx.font = `700 ${15 * lw}px ${CF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       DC.ORDER.forEach((n, i) => { const a = (90 - 18 * i) * Math.PI / 180, p = DC.apply(H, 188 * Math.cos(a), -188 * Math.sin(a)); ctx.fillText(n, p[0], p[1]); });
     }
@@ -1917,7 +2066,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = '3116124873';
+const APP_VERSION = 'df83372b5d';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
