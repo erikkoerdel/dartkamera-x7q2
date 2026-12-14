@@ -327,6 +327,8 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
   <p class="note" style="margin:-4px 0 0">Wird ein Dart nicht erkannt: <b>höher</b> stellen (zählt auch schwache Bildänderungen). Meldet die Kamera Darts, wo keine sind (Schatten, Licht flackert): <b>niedriger</b>. Standard ist 5.</p>
   <div class="rng"><label for="sTip">Spitzen-Korrektur <span id="vTip"></span></label><input type="range" id="sTip" min="-10" max="30" step="1"></div>
   <p class="note" style="margin:0">Liegt die Markierung im Kamerabild hinter der Spitze (Richtung Flight), Wert erhöhen; liegt sie davor, verringern.</p>
+  <div class="rng"><label for="sLen">Pfeillänge <span id="vLen"></span></label><input type="range" id="sLen" min="105" max="175" step="1"></div>
+  <p class="note" style="margin:-4px 0 0">Von der Spitze bis zum hinteren Ende des Flights, mit dem Lineal gemessen. Damit schätzt die App verdeckte Spitzen.</p>
   <label class="sw">Ansage der Punkte <input type="checkbox" id="sVoice"></label>
   <label class="sw">Scheiben-Raster einblenden <input type="checkbox" id="sGrid"></label>
   <label class="sw">Erkennung anzeigen (Debug) <input type="checkbox" id="sDebug"></label>
@@ -334,6 +336,8 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
     <div style="display:flex;gap:8px"><select id="sCam" style="flex:1"></select><button type="button" id="sCamScan">Neu suchen</button></div>
     <p class="note" id="camHint" hidden style="margin:2px 0 0">Nur eine Kamera gefunden. Läuft Camo Studio (oder eine andere Webcam-App) und ist das Handy verbunden? Dann den Browser ganz schließen, neu öffnen und „Neu suchen“.</p></div>
   <div class="row"><button id="sRef" type="button">Leere Scheibe neu erfassen</button></div>
+  <div class="row"><button id="sShots" type="button">Letzte Würfe als Bild speichern</button></div>
+  <p class="note" style="margin:-4px 0 0">Für die Fehlersuche: zeigt, was die Kamera bei den letzten Würfen gesehen hat (vorher, nachher, erkannte Änderung, Pfeil-Modell). Korrigierte Werte stehen mit drin.</p>
   <div class="row"><button id="sQuit" type="button">Spiel beenden</button><button id="sClose" type="button" class="pri">Fertig</button></div>
 </div></dialog>
 
@@ -956,7 +960,7 @@ class Tracker {
     this.stable = 0; this.bigSince = 0; this.onBoard = 0; this.status = 'init';
     this.minArea = Math.max(18, 0.0016 * R * R); this.maxArea = 0.3 * R * R;
     this.motThr = Math.max(10, 0.0012 * (w * h) / 4);
-    this.debug = null; this.wantDebug = false;
+    this.debug = null; this.wantDebug = false; this.dartLen = 145; this.keepShots = 0; this.shots = [];
   }
   push(px, now) {
     if (!this.prev) { this.prev = new Uint8ClampedArray(px); return null; }
@@ -1036,9 +1040,14 @@ class Tracker {
     }
     this.bigSince = 0; this.bigN = 0; this.bigAsked = false;
     const r = this.analyze(this.mA, px, ref);
+    const before = r && this.keepShots ? new Uint8ClampedArray(ref) : null; // vor setRef kopieren
     this.setRef(px); this.status = 'ready';
     if (!r) { this.why = 'keine Dartform'; return null; }
     if (this.debug) { this.debug.tip = r.tip; this.debug.u = r.u; this.debug.c = r.c; }
+    if (this.keepShots) {
+      r.shot = { before, after: new Uint8ClampedArray(px), mask: this.mA.slice(), w: this.w, h: this.h, thr: this.thr };
+      this.shots.push(r.shot); while (this.shots.length > this.keepShots) this.shots.shift();
+    }
     this.onBoard++; this.why = 'Dart (' + r.area + ' px)';
     return Object.assign({ type: 'dart', shift: this.lastShift }, r);
   }
@@ -1127,27 +1136,7 @@ class Tracker {
     for (let i = 0; i < N; i++) if (T[i] <= tmin + 1.5) { qx += X[i]; qy += Y[i]; qn++; }
     qx /= qn; qy /= qn;
     // Spitze verlängern: entlang der Achse weiterlaufen, solange noch schwacher Unterschied da ist
-    let ext = 0;
-    if (a && b) {
-      const [o0, o1, o2] = offsets(a, b), lim = this.thr * 0.45, maxSteps = Math.round(0.12 * this.R * 2);
-      const at = (x, y) => { // kleinster Unterschied zur 3x3-Nachbarschaft: Kanten mit 1 px Versatz zählen nicht
-        const xi = Math.round(x), yi = Math.round(y);
-        if (xi < 1 || yi < 1 || xi >= w - 1 || yi >= h - 1) return 0;
-        const i = (yi * w + xi) * 4; let best = 1e9;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const j = i + (dy * w + dx) * 4;
-          const v = Math.abs(a[i] - b[j] - o0) + Math.abs(a[i + 1] - b[j + 1] - o1) + Math.abs(a[i + 2] - b[j + 2] - o2);
-          if (v < best) best = v;
-        }
-        return best;
-      };
-      let miss = 0;
-      for (let k = 1; k <= maxSteps; k++) {
-        const x = qx - ux * k * 0.5, y = qy - uy * k * 0.5;
-        const v = Math.max(at(x, y), at(x - uy, y + ux), at(x + uy, y - ux));
-        if (v > lim) { ext = k * 0.5; miss = 0; } else if (++miss > 2) break;
-      }
-    }
+    const ext = this.extendTip(a, b, qx, qy, ux, uy);
     return check({ tip: [qx - ux * ext, qy - uy * ext], c: [mx, my], u: [ux, uy], elong, area: N, round: false, ext });
   }
   // Spitze entlang -u verlängern, solange noch schwacher Unterschied zum Vorbild da ist (Spitze ist dünn)
@@ -1168,8 +1157,8 @@ class Tracker {
     let ext = 0, miss = 0;
     for (let k = 1; k <= maxSteps; k++) {
       const x = qx - ux * k * 0.5, y = qy - uy * k * 0.5;
-      const v = Math.max(at(x, y), at(x - uy, y + ux), at(x + uy, y - ux));
-      if (v > lim) { ext = k * 0.5; miss = 0; } else if (++miss > 2) break;
+      const v = Math.max(at(x, y), at(x - uy, y + ux), at(x + uy, y - ux), 0.85 * at(x - 2 * uy, y + 2 * ux), 0.85 * at(x + 2 * uy, y - 2 * ux));
+      if (v > lim) { ext = k * 0.5; miss = 0; } else if (++miss > 4) break;
     }
     return ext;
   }
@@ -1203,7 +1192,8 @@ class Tracker {
     const proj = X => X[2] > 1 ? [(f * X[0] / X[2] + cx - rx) * rs, (f * X[1] / X[2] + cy - ry) * rs] : null;
     const camPt = (bx, by, s) => [bx * r1[0] + by * r2[0] + s * nb[0] + tv[0], bx * r1[1] + by * r2[1] + s * nb[1] + tv[1], bx * r1[2] + by * r2[2] + s * nb[2] + tv[2]];
     // Erwartete Bildlänge eines senkrechten Pfeils an dieser Stelle
-    const B0 = apply(Hi, ...toImg(main.cx, main.cy)), p0 = proj(camPt(B0[0], B0[1], 0)), p1 = proj(camPt(B0[0], B0[1], 145));
+    const L0 = this.dartLen || 145, Ls = [L0 - 12, L0, L0 + 12];
+    const B0 = apply(Hi, ...toImg(main.cx, main.cy)), p0 = proj(camPt(B0[0], B0[1], 0)), p1 = proj(camPt(B0[0], B0[1], L0));
     if (!p0 || !p1) return null;
     const lenPx = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
     if (lenPx < 0.16 * R) return null; // fast frontal: Pfeil erscheint als Fleck
@@ -1260,7 +1250,7 @@ class Tracker {
     const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], nrmz = v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
     const cross3 = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
     const ray = q => { const im = toImg(q[0], q[1]); return [(im[0] - cx) / f, (im[1] - cy) / f, 1]; };
-    const mmPx = lenPx / 145, fl = Math.max(2, 5 * mmPx), side = Math.max(4, 8 * mmPx), wb = Math.max(6, 0.1 * R);
+    const mmPx = lenPx / L0, fl = Math.max(2, 5 * mmPx), side = Math.max(4, 8 * mmPx), wb = Math.max(6, 0.1 * R);
     const bsearch = (A, v) => { let lo = 0, hi = A.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (A[mid] < v) lo = mid + 1; else hi = mid; } return lo; };
     // Bezugsgerade: Punkte im breiten (Flight) und schmalen (Schaft) Band, entlang der Geraden sortiert
     const mkLine = (ux, uy, o) => {
@@ -1286,7 +1276,7 @@ class Tracker {
         const c = Math.cos(ph * Math.PI / 180), s_ = Math.sin(ph * Math.PI / 180), Dc = [c * e1[0] + s_ * e2[0], c * e1[1] + s_ * e2[1], c * e1[2] + s_ * e2[2]];
         if (dot(Dc, nb) < 0.7) continue;
         const P = s => proj([Tc[0] + s * Dc[0], Tc[1] + s * Dc[1], Tc[2] + s * Dc[2]]);
-        for (const Lm of [130, 145, 160]) {
+        for (const Lm of Ls) {
           let hb = 0, hf = 0, fat = 0, nbS = 0, nfS = 0, okp = true;
           // Schaft ist dünn: liegt ein Schaftpunkt mitten in einer breiten Fläche (Flight), zählt er nicht als Schaft
           for (let s = 12; s <= Lm - 42; s += (Lm - 54) / 12) { const q2 = P(s); if (!q2) { okp = false; break; } nbS++; if (dAt(q2) <= 1.5) { if (thin(q2)) hb++; else fat++; } }
@@ -1297,7 +1287,7 @@ class Tracker {
           const tEnd = tOf(qe) - tOf([Lc.Ox, Lc.Oy]);
           const unex = (before + (nW - bsearch(TW, tEnd + 3))) / Math.max(1, nW);
           // Pfeilstücke genau auf der Linie VOR der Spitze (front) kann nur der Pfeil selbst erklären
-          const sc = hb / nbS + 1.3 * hf / nfS - 0.8 * fat / nbS - 3 * unex - front - 0.006 * Math.abs(ph) - (Lm === 145 ? 0 : 0.03);
+          const sc = hb / nbS + 1.3 * hf / nfS - 0.8 * fat / nbS - 3 * unex - front - 0.006 * Math.abs(ph) - (Lm === L0 ? 0 : 0.1);
           if (!best || sc > best.sc) best = { sc, tt, hb: hb / nbS, hf: hf / nfS, unex, ph, Lm, front, P };
         }
       }
@@ -1325,10 +1315,11 @@ class Tracker {
       tTip = near[0] - ext; seen = true;
     }
     const tip = at(tTip);
-    if (this.debug) { const pts = []; for (let s = 0; s <= best.Lm; s += 5) { const q = best.P(s); if (q) pts.push(q); } this.debug.model = pts; }
+    const mpts = []; for (let s = 0; s <= best.Lm; s += 5) { const q = best.P(s); if (q) mpts.push([Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]); }
+    if (this.debug) this.debug.model = mpts;
     delete best.P;
     let n2 = 0, mx = 0, my = 0; for (const c of use) { n2 += c.size; mx += c.cx * c.size; my += c.cy * c.size; }
-    return { tip, c: [mx / n2, my / n2], u: [ux, uy], elong, area: N, round: false, ext, model: { sc: best.sc, old: scOld, hb: best.hb, hf: best.hf, tilt: best.ph, len: best.Lm, seen } };
+    return { tip, c: [mx / n2, my / n2], u: [ux, uy], elong, area: N, round: false, ext, model: { sc: best.sc, old: scOld, hb: best.hb, hf: best.hf, tilt: best.ph, len: best.Lm, seen, pts: mpts } };
   }
 }
 
@@ -1392,7 +1383,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
-const CFG = Object.assign({ sens: 5, tipH: 0, voice: true, grid: false, debug: false, small: false,
+const CFG = Object.assign({ sens: 5, tipH: 0, dartLen: 145, voice: true, grid: false, debug: false, small: false,
   names: ['Spieler 1', 'Spieler 2'], start: 501, dout: true, cal: {} }, store.get('dartcam.cfg', {}));
 const saveCfg = () => store.set('dartcam.cfg', CFG);
 if ((CFG.calV || 1) < 2) {
@@ -1594,7 +1585,7 @@ function picked(d) {
   if (pickT >= 0 && pickT < G.turns.length - 1) return pickedPrev(d);
   const t = cur();
   if (pickIdx >= 0 && t.darts[pickIdx]) {
-    const o = t.darts[pickIdx]; t.darts[pickIdx] = Object.assign(d, { src: 'man', ix: o.ix, iy: o.iy });
+    const o = t.darts[pickIdx]; t.darts[pickIdx] = Object.assign(d, { src: 'man', ix: o.ix, iy: o.iy, sid: o.sid }); noteFix(o.sid, d.l);
     marks.forEach(m => { if (m.ix === o.ix && m.iy === o.iy) { m.l = d.l; m.u = false; } }); after();
   }
   else addDart(Object.assign(d, { src: 'man' }));
@@ -1602,7 +1593,7 @@ function picked(d) {
 // Frühere Aufnahme ändern (z. B. Dart nicht erkannt und schon gezogen)
 function pickedPrev(d) {
   const t = G.turns[pickT];
-  if (pickIdx >= 0 && t.darts[pickIdx]) t.darts[pickIdx] = Object.assign(d, { src: 'man' });
+  if (pickIdx >= 0 && t.darts[pickIdx]) { noteFix(t.darts[pickIdx].sid, d.l); t.darts[pickIdx] = Object.assign(d, { src: 'man', sid: t.darts[pickIdx].sid }); }
   else if (t.darts.length < 3) t.darts.push(Object.assign(d, { src: 'man' }));
   DC.evalLeg(G);
   if (t.win) { // Aufnahme ist jetzt ein Checkout: spätere Aufnahmen verwerfen
@@ -1636,12 +1627,14 @@ const thrOf = s => Math.round(60 * Math.pow(1.3, 5 - s));
 function syncSet() {
   $('sSens').value = CFG.sens; $('vSens').textContent = CFG.sens;
   $('sTip').value = CFG.tipH; $('vTip').textContent = CFG.tipH + ' mm';
+  $('sLen').value = CFG.dartLen; $('vLen').textContent = (CFG.dartLen / 10).toFixed(1).replace('.', ',') + ' cm';
   $('sVoice').checked = CFG.voice; $('sGrid').checked = CFG.grid; $('sDebug').checked = CFG.debug;
 }
 $('bSet').onclick = () => { syncSet(); if (camOn) listCams(); $('dSet').showModal(); };
 $('sClose').onclick = () => $('dSet').close();
 $('sSens').oninput = e => { CFG.sens = +e.target.value; saveCfg(); syncSet(); tune(); };
 $('sTip').oninput = e => { CFG.tipH = +e.target.value; saveCfg(); syncSet(); };
+$('sLen').oninput = e => { CFG.dartLen = +e.target.value; saveCfg(); syncSet(); tune(); };
 $('sVoice').onchange = e => { CFG.voice = e.target.checked; saveCfg(); };
 $('sGrid').onchange = e => { CFG.grid = e.target.checked; saveCfg(); ovDirty = true; };
 $('sDebug').onchange = e => { CFG.debug = e.target.checked; saveCfg(); tune(); ovDirty = true; };
@@ -1872,6 +1865,7 @@ function tune() {
   tracker.dirAt = (x, y) => calib.dir(roi.x + x / roi.s, roi.y + y / roi.s);
   // 3D-Pfeilmodell: Kamera + Ausschnitt, damit verdeckte Spitzen geschätzt werden können
   tracker.geo = () => calib && calib.cam && roi ? { cam: calib.cam, Hi: calib.Hi, rx: roi.x, ry: roi.y, rs: roi.s } : null;
+  tracker.dartLen = CFG.dartLen || 145; tracker.keepShots = 6;
 }
 function viewAngle(c) {
   if (!c.cam) return 90;
@@ -2149,6 +2143,8 @@ function onTrack(e) {
     const ix = roi.x + e.tip[0] / roi.s, iy = roi.y + e.tip[1] / roi.s;
     const B = calib.toBoard(ix, iy, e.round ? 90 : CFG.tipH);
     const d = Object.assign(DC.scoreAt(B[0], B[1]), { src: 'cam', bx: B[0], by: B[1], ix, iy, unsure: !!e.unsure });
+    if (e.shot) { d.sid = ++shotSeq; shots.push({ id: d.sid, shot: e.shot, l: d.l, fix: null, unsure: d.unsure, tip: e.tip, model: e.model || null, round: !!e.round, roi: Object.assign({}, roi), t: new Date() }); while (shots.length > 6) shots.shift(); }
+    if (CFG.debug) dbgDart = { mask: e.shot ? e.shot.mask : null, model: e.model && e.model.pts, tip: e.tip }, paintDart();
     lastDet = { ix, iy, u: e.u, ext: e.ext };
     if (busy) return;
     if (addDart(d)) { beep(); marks.push({ ix, iy, l: d.l, u: d.unsure }); ovDirty = true; if (d.unsure) toast(`${d.l}? Spitze war verdeckt – bitte prüfen, antippen zum Ändern`, 3500); }
@@ -2221,9 +2217,10 @@ function draw() {
   if (CFG.debug) {
     if (dbgCan) { ctx.globalAlpha = 0.85; ctx.drawImage(dbgCan, roi.x, roi.y, roi.w, roi.h); ctx.globalAlpha = 1; }
     ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = lw; ctx.strokeRect(roi.x, roi.y, roi.w, roi.h);
-    if (tracker && tracker.debug && tracker.debug.model) {
+    if (dbgDart) {
+      if (dbgDartCan) { ctx.globalAlpha = 0.55; ctx.drawImage(dbgDartCan, roi.x, roi.y, roi.w, roi.h); ctx.globalAlpha = 1; }
       ctx.fillStyle = '#ffd83d';
-      for (const q of tracker.debug.model) { ctx.beginPath(); ctx.arc(roi.x + q[0] / roi.s, roi.y + q[1] / roi.s, 2 * lw, 0, Math.PI * 2); ctx.fill(); }
+      if (dbgDart.model) for (const q of dbgDart.model) { ctx.beginPath(); ctx.arc(roi.x + q[0] / roi.s, roi.y + q[1] / roi.s, 2 * lw, 0, Math.PI * 2); ctx.fill(); }
     }
     if (lastDet && lastDet.u) {
       ctx.strokeStyle = '#1e9b57'; ctx.lineWidth = 2 * lw; ctx.beginPath();
@@ -2261,6 +2258,53 @@ function loupe(p) {
   const c = 12 / vz; ctx.strokeStyle = '#e1283d'; ctx.lineWidth = 1.5 / vz; ctx.beginPath();
   ctx.moveTo(lx - c, ly); ctx.lineTo(lx + c, ly); ctx.moveTo(lx, ly - c); ctx.lineTo(lx, ly + c); ctx.stroke();
 }
+// Debug: Änderung + Modell des letzten erkannten Darts bleiben bis zum nächsten sichtbar (orange)
+let dbgDart = null, dbgDartCan = null;
+function paintDart() {
+  if (!dbgDart || !dbgDart.mask || !roi) { dbgDartCan = null; return; }
+  if (!dbgDartCan || dbgDartCan.width !== roi.pw || dbgDartCan.height !== roi.ph) { dbgDartCan = document.createElement('canvas'); dbgDartCan.width = roi.pw; dbgDartCan.height = roi.ph; }
+  const x = dbgDartCan.getContext('2d'), im = x.createImageData(roi.pw, roi.ph), m = dbgDart.mask;
+  if (m.length !== roi.pw * roi.ph) { dbgDartCan = null; return; }
+  for (let i = 0; i < m.length; i++) if (m[i]) { im.data[i * 4] = 255; im.data[i * 4 + 1] = 150; im.data[i * 4 + 2] = 30; im.data[i * 4 + 3] = 210; }
+  x.putImageData(im, 0, 0); ovDirty = true;
+}
+// ---- Letzte Würfe als Bild (für die Fehlersuche)
+let shots = [], shotSeq = 0;
+function noteFix(sid, l) { const s = sid && shots.find(x => x.id === sid); if (s) s.fix = l; }
+function exportShots() {
+  if (!shots.length) { toast('Noch keine erkannten Würfe – erst ein paar Darts werfen'); return; }
+  const list = shots.slice().reverse(), first = list[0].shot, sc = Math.min(1, 330 / first.w), pw = Math.round(first.w * sc), ph = Math.round(first.h * sc);
+  const head = 84, rowH = ph + 66, W = pw * 3 + 40, Hh = head + list.length * rowH + 10;
+  const c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  const x = c.getContext('2d'); x.fillStyle = '#111'; x.fillRect(0, 0, W, Hh); x.fillStyle = '#eee'; x.font = '15px system-ui, sans-serif';
+  const cam = calib && calib.cam, R = DC.RING;
+  x.fillText(`Dartkamera ${APP_VERSION} · ${new Date().toLocaleString('de-DE')} · Video ${vid.videoWidth}×${vid.videoHeight} · Empfindlichkeit ${CFG.sens} · Pfeillänge ${CFG.dartLen} mm · Spitzen-Korr. ${CFG.tipH}`, 10, 22);
+  x.fillText(`Kamera f=${cam ? cam.f.toFixed(0) + ' (' + cam.fSrc + ')' : '–'} · Blickwinkel ${calib ? viewAngle(calib).toFixed(0) : '–'}° · Ringe D${(170 - R.dIn).toFixed(1)} T${(R.tOut - R.tIn).toFixed(1)}`, 10, 44);
+  x.fillText('Spalten: vorher | nachher | erkannte Änderung (orange) + Pfeil-Modell (gelb) + Spitze (blau)', 10, 66);
+  const tmp = document.createElement('canvas'), tx = tmp.getContext('2d');
+  list.forEach((s, k) => {
+    const y0 = head + k * rowH, { w, h } = s.shot; tmp.width = w; tmp.height = h;
+    const put = (data, xo) => { tx.putImageData(new ImageData(new Uint8ClampedArray(data), w, h), 0, 0); x.drawImage(tmp, xo, y0, pw, ph); };
+    put(s.shot.before, 10); put(s.shot.after, 20 + pw);
+    const ov = new Uint8ClampedArray(s.shot.after);
+    for (let i = 0; i < w * h; i++) { const o = i * 4; if (s.shot.mask[i]) { ov[o] = 255; ov[o + 1] = 150; ov[o + 2] = 30; } else { ov[o] *= 0.55; ov[o + 1] *= 0.55; ov[o + 2] *= 0.55; } }
+    put(ov, 30 + 2 * pw);
+    const X = (px) => 30 + 2 * pw + px * sc, Y = (py) => y0 + py * sc;
+    if (s.model && s.model.pts) { x.fillStyle = '#ffe13d'; for (const q of s.model.pts) { x.beginPath(); x.arc(X(q[0]), Y(q[1]), 2, 0, 7); x.fill(); } }
+    x.strokeStyle = '#2fa8ff'; x.lineWidth = 2.5; x.beginPath(); x.arc(X(s.tip[0]), Y(s.tip[1]), 6, 0, 7); x.stroke();
+    x.fillStyle = s.fix && s.fix !== s.l ? '#ff8a8a' : '#eee'; x.font = '15px system-ui, sans-serif';
+    const md = s.model ? `Modell: ${s.model.kept ? 'bestätigt' : 'gewählt'}, Länge ${s.model.len}, Neigung ${s.model.tilt}°, Schaft ${Math.round(s.model.hb * 100)}%, Flight ${Math.round(s.model.hf * 100)}%, Spitze ${s.model.seen ? 'sichtbar' : 'verdeckt'}${s.model.gap != null ? ', Abstand ' + s.model.gap + ' mm' : ''}` : (s.round ? 'rund (frontal)' : 'ohne Modell');
+    x.fillText(`#${s.id} erkannt ${s.l}${s.unsure ? ' (unsicher)' : ''}${s.fix ? ' → korrigiert ' + s.fix : ''}`, 10, y0 + ph + 22);
+    x.fillStyle = '#aaa'; x.font = '13px system-ui, sans-serif'; x.fillText(md, 10, y0 + ph + 42);
+  });
+  c.toBlob(b => {
+    if (!b) { toast('Bild konnte nicht erstellt werden'); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `dartkamera-wuerfe-${Date.now()}.png`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast('Bild gespeichert – schick es mir im Chat');
+  }, 'image/png');
+}
+$('sShots').onclick = exportShots;
 function paintDebug() {
   const d = tracker.debug; if (!d) return;
   if (!dbgCan || dbgCan.width !== roi.pw || dbgCan.height !== roi.ph) { dbgCan = document.createElement('canvas'); dbgCan.width = roi.pw; dbgCan.height = roi.ph; }
@@ -2270,7 +2314,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = 'be4ba02f70';
+const APP_VERSION = '5350cf03f5';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
