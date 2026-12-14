@@ -130,9 +130,12 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
 @media (orientation:portrait){.zpill{bottom:calc(76px + env(safe-area-inset-bottom));width:min(84vw,340px)}#evPill{bottom:calc(130px + env(safe-area-inset-bottom))}}
 #pill{position:absolute;left:10px;top:10px;background:rgba(10,12,11,.78);border-radius:999px;padding:6px 12px 6px 28px;font-size:14px;font-weight:600;pointer-events:none}
 #pill::before{content:"";position:absolute;left:11px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--pc,#888)}
-#camMsg{position:absolute;inset:0;display:grid;place-content:center;gap:10px;padding:56px 20px 20px;text-align:center;color:var(--mute);font-size:15px}
+#camMsg{position:absolute;inset:0;display:grid;place-content:safe center;overflow:auto;gap:10px;padding:56px 20px 20px;text-align:center;color:var(--mute);font-size:15px}
 #camMsg b{color:var(--ink);font-size:17px}
 #camMsg button{justify-self:center}
+#camMsg .cams{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:640px;justify-self:center;margin:4px 0}
+#camMsg .cams[hidden]{display:none}
+#camMsg .cams .bad{opacity:.6}
 .tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:100%}
 .tools button{flex:1 1 0;font-size:15px;padding:0 10px}
 
@@ -1460,12 +1463,33 @@ function camFail(kind) {
               : 'Links neben der Adresse auf das Symbol tippen → Berechtigungen → Kamera → Zulassen. Dann Seite neu laden.';
   }
   else if (kind === 'NotFoundError' || kind === 'OverconstrainedError') why = 'Es wurde keine passende Kamera gefunden.';
-  else if (kind === 'NotReadableError') why = 'Die Kamera wird gerade von einer anderen App benutzt. Andere Kamera-Apps schließen und neu laden.';
+  else if (kind === 'NotReadableError') {
+    why = 'Die Kamera ist gerade belegt oder liefert kein Bild.';
+    const win = /Windows/.test(navigator.userAgent), desk = matchMedia('(pointer: fine)').matches;
+    how = win ? 'Andere Programme mit Kamera schließen (Teams, Zoom, Windows-Kamera-App, andere Browser oder Tabs mit der Dartkamera). Außerdem prüfen: Windows-Einstellungen → Datenschutz und Sicherheit → Kamera → „Desktop-Apps den Zugriff erlauben“ einschalten.'
+        : desk ? 'Andere Programme, Browser oder Tabs mit Kamera schließen und erneut versuchen.'
+        : 'Andere Apps mit Kamera schließen und erneut versuchen.';
+  }
   else why = 'Die Kamera konnte nicht gestartet werden.';
-  $('camMsg').innerHTML = `<b>Kamera nicht verfügbar</b><span>${why}</span>${how ? `<span>${how}</span>` : ''}<span>Zählen per Antippen klappt trotzdem.</span><button type="button" id="camRetry">${framed ? 'Erneut versuchen' : 'Seite neu laden'}</button><span style="font-size:13px;opacity:.7">${esc(kind || 'unbekannt')}</span>`;
+  const reload = framed ? false : (kind === 'NotAllowedError' || kind === 'SecurityError' || kind === 'nohttps');
+  $('camMsg').innerHTML = `<b>Kamera nicht verfügbar</b><span>${why}</span>${how ? `<span>${how}</span>` : ''}<div class="cams" id="camAlt" hidden></div><span>Zählen per Antippen klappt trotzdem.</span><button type="button" id="camRetry">${reload ? 'Seite neu laden' : 'Erneut versuchen'}</button><span style="font-size:13px;opacity:.7">${esc(kind || 'unbekannt')}</span>`;
   $('camMsg').hidden = false;
-  $('camRetry').onclick = framed ? startCam : () => location.reload();
+  $('camRetry').onclick = reload ? () => location.reload() : startCam;
   setPill();
+  // Andere Kamera direkt hier anbieten (z. B. Camo statt eingebauter Webcam)
+  if (framed || kind === 'nohttps' || kind === 'NotAllowedError' || kind === 'SecurityError') return;
+  const failed = CFG.camId;
+  navigator.mediaDevices.enumerateDevices().then(ds => {
+    const devs = ds.filter(d => d.kind === 'videoinput' && d.deviceId);
+    const box = $('camAlt'); if (!box || camOn || devs.length < 1) return;
+    box.innerHTML = '<span style="flex-basis:100%">Kamera wählen:</span>' + devs.map((d, i) => `<button type="button" data-cam="${esc(d.deviceId)}"${d.deviceId === failed ? ' class="bad"' : ''}>${esc(d.label || 'Kamera ' + (i + 1))}${d.deviceId === failed ? ' (eben gescheitert)' : ''}</button>`).join('');
+    box.hidden = false;
+    box.onclick = e => {
+      const b = e.target.closest('[data-cam]'); if (!b) return;
+      CFG.camId = b.dataset.cam; CFG.camAsked = true; saveCfg();
+      stopCam(); calib = null; tracker = null; clearMarks(); startCam();
+    };
+  }).catch(() => {});
 }
 function stopCam() {
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -1877,7 +1901,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = '01719c307c';
+const APP_VERSION = '42c51ee507';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
