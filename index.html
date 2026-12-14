@@ -1345,11 +1345,11 @@ function loadCalib() {
   calib = null; tracker = null;
   if (screen === 'game') enterCal();
 }
-function setCalib(pts) {
+function setCalib(pts, quiet) {
   const c = DC.makeCalib(pts, vid.videoWidth, vid.videoHeight);
   if (!c) return false;
   calib = c; roi = DC.makeRoi(c); pcan.width = roi.pw; pcan.height = roi.ph;
-  buildTracker(); return true;
+  buildTracker(); tracker.quiet = !!quiet; lastDrift = performance.now(); return true;
 }
 function buildTracker() {
   tracker = new DC.Tracker(roi.pw, roi.ph, roi.R); lastDet = null; tune();
@@ -1426,6 +1426,9 @@ $('cZoom').onclick = zoomStep;
 $('cDone').onclick = () => finishCal();
 function grabFrame() {
   if (mode === 'cal' && stillData && still.width === vid.videoWidth && still.height === vid.videoHeight) return stillData;
+  return grabLive();
+}
+function grabLive() {
   const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(vid, 0, 0);
   return x.getImageData(0, 0, c.width, c.height).data;
@@ -1437,16 +1440,42 @@ function snap(loud) {
   if (loud) toast('Einrasten hat nicht geklappt', 2500);
   return false;
 }
+const maxMove = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
+const r2 = pts => pts.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]);
+let finishing = false;
 function finishCal() {
-  const c = DC.makeCalib(hand, vid.videoWidth, vid.videoHeight);
+  if (finishing) return;
+  const W = vid.videoWidth, H = vid.videoHeight, c = DC.makeCalib(hand, W, H);
   if (!c) { toast('Die vier Punkte bilden kein gültiges Viereck'); return; }
-  const q = DC.verifyCalib(grabFrame(), vid.videoWidth, vid.videoHeight, c.H);
+  const q = DC.verifyCalib(grabFrame(), W, H, c.H);
   if (q < 0.6 && !finishCal.warned) { finishCal.warned = true; toast('Raster passt nicht gut – „Auto“ oder nochmal „Fertig“', 3500); return; }
   finishCal.warned = false;
-  CFG.cal[dimKey()] = hand.map(p => [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]); saveCfg();
-  setCalib(hand); exitCal();
-  const va = viewAngle(c);
-  toast(va < 22 ? 'Kalibriert – seitlich aufgestellt wird es genauer' : 'Kalibriert', 2500);
+  // Live-Abgleich: kurz warten, bis das Handy nach dem Tippen ruhig ist, dann am echten Bild einrasten
+  finishing = true; const b = $('cDone'); b.disabled = true; b.textContent = '…';
+  setTimeout(() => {
+    finishing = false; b.disabled = false; b.textContent = 'Fertig';
+    if (mode !== 'cal' || !camOn || vid.videoWidth !== W) return;
+    const live = grabLive(); let pts = hand, note = '';
+    const r = DC.refineCalib(live, W, H, hand, 4);
+    if (r && r.ok) { const m = maxMove(r.pts, hand); pts = r.pts; if (m > 2) note = `Kamera hatte sich ${Math.round(m)} px bewegt – angepasst`; }
+    else if (q >= 0.6 && DC.verifyCalib(live, W, H, c.H) < 0.6) {
+      toast('Kamera hat sich bewegt – bitte nochmal', 3000); unfreeze(); freezeSoon(600, () => autoCal(false, true)); return;
+    }
+    CFG.cal[dimKey()] = r2(pts); saveCfg(); setCalib(pts); exitCal();
+    toast(note || (viewAngle(c) < 22 ? 'Kalibriert – seitlich aufgestellt wird es genauer' : 'Kalibriert'), note ? 3500 : 2500);
+  }, 600);
+}
+// Im Spiel: leere Scheibe und ruhiges Bild -> prüfen, ob die Kamera verrutscht ist, und nachführen
+let lastDrift = 0, driftMs = 20000;
+function driftCheck() {
+  if (!calib || mode !== 'play' || !camOn) return;
+  const W = vid.videoWidth, H = vid.videoHeight; let r = null;
+  try { r = DC.refineCalib(grabLive(), W, H, calib.pts, 3); } catch (e) { return; }
+  if (!r || !r.ok) return;
+  const m = maxMove(r.pts, calib.pts);
+  if (m < 1.5 || m > 80) return;
+  CFG.cal[dimKey()] = r2(r.pts); saveCfg(); setCalib(r.pts, true);
+  toast('Kamera leicht verrutscht – Kalibrierung nachgeführt', 3000);
 }
 function evPos(e) { const b = ov.getBoundingClientRect(), kk = b.width / (vid.videoWidth || 1); return [(e.clientX - b.left) / kk, (e.clientY - b.top) / kk]; }
 ov.addEventListener('pointerdown', e => {
@@ -1510,12 +1539,13 @@ function loop(now) {
       if (ev) onTrack(ev);
     } catch (err) { console.error(err); }
     procMs = procMs ? procMs * 0.9 + (performance.now() - t0) * 0.1 : performance.now() - t0;
+    if (tracker && tracker.status === 'ready' && !tracker.onBoard && tracker.stable >= 8 && now - lastDrift > driftMs) { lastDrift = now; setTimeout(driftCheck, 0); }
   }
   if (did || mode === 'cal' || ovDirty) { ovDirty = false; setPill(); draw(); }
 }
 function onTrack(e) {
-  if (e.type === 'ready') { toast('Leere Scheibe erfasst – los geht’s'); return; }
-  if (e.type === 'reset') { toast('Bild hat sich verändert – Referenz neu gesetzt'); return; }
+  if (e.type === 'ready') { if (!tracker.quiet) toast('Leere Scheibe erfasst – los geht’s'); tracker.quiet = false; return; }
+  if (e.type === 'reset') { toast('Bild hat sich verändert – Referenz neu gesetzt'); if (!tracker.onBoard) lastDrift = 0; return; }
   const busy = screen !== 'game' || $('dPick').open || $('dSet').open || $('dWin').open;
   if (e.type === 'removed') {
     if (!busy && G && G.won < 0 && cur().darts.length) { nextTurn(); toast('Darts gezogen – ' + G.players[cur().p].name + ' ist dran'); }
@@ -1639,7 +1669,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = '76d92c9452';
+const APP_VERSION = '09633b1414';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
@@ -1663,7 +1693,7 @@ checkUpdate();
 renderSetup();
 if (G && G.won >= 0) G = null;
 requestAnimationFrame(loop);
-window.__dc = { get G() { return G; }, get tracker() { return tracker; }, get calib() { return calib; }, get hand() { return hand; }, get calNote() { return calNote; }, _manual() { calNote = 'manual'; placedAll = false; active = 0; renderCalTools(); }, get procMs() { return procMs; }, setCalib, CFG };
+window.__dc = { get G() { return G; }, get tracker() { return tracker; }, get calib() { return calib; }, get hand() { return hand; }, get calNote() { return calNote; }, set driftMs(v) { driftMs = v; }, _manual() { calNote = 'manual'; placedAll = false; active = 0; renderCalTools(); }, get procMs() { return procMs; }, setCalib, CFG };
 }
 </script>
 </body>
