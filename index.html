@@ -290,11 +290,18 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
   <label class="sw">Ansage der Punkte <input type="checkbox" id="sVoice"></label>
   <label class="sw">Scheiben-Raster einblenden <input type="checkbox" id="sGrid"></label>
   <label class="sw">Erkennung anzeigen (Debug) <input type="checkbox" id="sDebug"></label>
-  <div class="rng" id="camRow" hidden><label for="sCam">Kamera</label><select id="sCam"></select></div>
+  <div class="rng" id="camRow" hidden><label for="sCam">Kamera</label>
+    <div style="display:flex;gap:8px"><select id="sCam" style="flex:1"></select><button type="button" id="sCamScan">Neu suchen</button></div>
+    <p class="note" id="camHint" hidden style="margin:2px 0 0">Nur eine Kamera gefunden. Läuft Camo Studio (oder eine andere Webcam-App) und ist das Handy verbunden? Dann den Browser ganz schließen, neu öffnen und „Neu suchen“.</p></div>
   <div class="row"><button id="sRef" type="button">Leere Scheibe neu erfassen</button></div>
   <div class="row"><button id="sQuit" type="button">Spiel beenden</button><button id="sClose" type="button" class="pri">Fertig</button></div>
 </div></dialog>
 
+<dialog id="dCam"><div class="dlg">
+  <h2>Welche Kamera?</h2>
+  <p class="note" style="margin:0">Es gibt mehrere Kameras. Die Wahl kannst du später unter Optionen → Kamera ändern.</p>
+  <div id="camList" style="display:grid;gap:8px"></div>
+</div></dialog>
 <dialog id="dWin"><div class="dlg" style="text-align:center">
   <div class="note" style="margin:0">Game shot</div>
   <div class="win" id="winName"></div>
@@ -1389,17 +1396,37 @@ function meterOnBoard() {
   } catch (e) {}
 }
 // Kameraliste (z. B. externe Webcam am Laptop)
-async function listCams() {
+let camCount = 0;
+async function listCams(announce) {
   let devs = []; try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) {}
   let cur = ''; try { cur = track && track.getSettings ? track.getSettings().deviceId || '' : ''; } catch (e) {}
-  $('camRow').hidden = devs.length < 2;
+  $('camRow').hidden = !devs.length; $('camHint').hidden = devs.length !== 1;
   $('sCam').innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(d.label || 'Kamera ' + (i + 1))}</option>`).join('');
+  const more = devs.length > camCount && camCount > 0; camCount = devs.length;
+  if (announce) toast(devs.length === 1 ? 'Nur eine Kamera gefunden' : `${devs.length} Kameras gefunden`);
+  else if (more && camOn) toast('Neue Kamera gefunden – unter Optionen → Kamera auswählen', 4000);
+  // Am Laptop (Maus) bei mehreren Kameras einmal fragen, welche es sein soll
+  const desk = matchMedia('(pointer: fine)').matches;
+  if (desk && devs.length >= 2 && !CFG.camAsked && screen === 'game' && !$('dCam').open && !document.querySelector('dialog[open]')) {
+    $('camList').innerHTML = devs.map((d, i) => `<button type="button" data-cam="${esc(d.deviceId)}"${d.deviceId === cur ? ' class="pri"' : ''}>${esc(d.label || 'Kamera ' + (i + 1))}</button>`).join('');
+    $('dCam').showModal();
+  }
+  return devs;
 }
-$('sCam').onchange = async e => {
-  CFG.camId = e.target.value; saveCfg(); $('dSet').close();
+async function useCam(id) {
+  CFG.camId = id; CFG.camAsked = true; saveCfg();
   if (mode === 'cal') exitCal();
   stopCam(); calib = null; tracker = null; clearMarks(); await startCam();
+}
+$('sCam').onchange = async e => { $('dSet').close(); await useCam(e.target.value); };
+$('sCamScan').onclick = () => listCams(true);
+$('camList').onclick = async e => {
+  const b = e.target.closest('[data-cam]'); if (!b) return;
+  $('dCam').close(); let cur = ''; try { cur = track.getSettings().deviceId; } catch (er) {}
+  if (b.dataset.cam === cur) { CFG.camAsked = true; CFG.camId = cur; saveCfg(); return; }
+  await useCam(b.dataset.cam);
 };
+try { navigator.mediaDevices.addEventListener('devicechange', () => { if (camOn) listCams(); }); } catch (e) {}
 // Echter Kamera-Zoom, wo der Browser ihn anbietet (v. a. Chrome auf Android)
 let track = null, hwz = null;
 async function setupZoom() {
@@ -1850,7 +1877,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = '7032e50e92';
+const APP_VERSION = '01719c307c';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
