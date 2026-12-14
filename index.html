@@ -110,13 +110,15 @@ body.cal{overflow:hidden}
 body.cal::before{content:"";position:fixed;inset:0;background:#000;z-index:29}
 body.cal #stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;border-radius:0}
 body.cal #pill{display:none}
-body.cal #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;background:rgba(244,241,232,.94)}
+body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background:rgba(244,241,232,.94)}
 #calUI{position:fixed;inset:0;z-index:31;pointer-events:none}
 #calUI>*{pointer-events:auto}
 .cb{position:absolute;min-height:46px;min-width:46px;padding:0 16px;border-radius:999px;background:rgba(10,12,11,.7);border:1px solid rgba(255,255,255,.22);color:#fff;font-weight:600;font-size:16px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .cb.pri{background:var(--red);border-color:var(--red)}
 .cb:disabled{opacity:.6}
 #cX{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));padding:0;font-size:18px}
+#cLive{top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:14px;min-height:40px}
+#sCam{min-height:48px;border-radius:12px;border:1px solid var(--line);background:#0f1311;padding:0 12px;font-size:16px;width:100%}
 #cDone{right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));padding:0 26px;min-height:50px;font-size:17px}
 .cbl{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:8px}
 .cbl .cb{position:static}
@@ -137,7 +139,7 @@ body.cal #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;background
 <section id="game" hidden>
   <div id="stageWrap">
     <div id="stage">
-      <div id="zw"><video id="vid" playsinline muted autoplay></video><canvas id="ov"></canvas></div>
+      <div id="zw"><video id="vid" playsinline muted autoplay></video><canvas id="still" hidden></canvas><canvas id="ov"></canvas></div>
       <div id="pill">Kamera aus</div>
       <div id="camMsg"><b>Kamera wird gestartet…</b></div>
     </div>
@@ -150,6 +152,7 @@ body.cal #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;background
   </div>
   <div id="calUI" hidden>
     <button type="button" class="cb" id="cX" aria-label="Kalibrieren abbrechen">✕</button>
+    <button type="button" class="cb" id="cLive" hidden aria-label="Neues Standbild aufnehmen">Standbild ↻</button>
     <div id="cHint" hidden></div>
     <div class="cbl"><button type="button" class="cb" id="cAuto">Auto</button><button type="button" class="cb" id="cZoom" aria-label="Ansicht vergrößern">1×</button></div>
     <div class="zpill" id="hwZoom" hidden><span>Zoom</span><input type="range" id="zr" aria-label="Kamera-Zoom"><span id="zv"></span></div>
@@ -181,6 +184,10 @@ body.cal #toast{top:calc(12px + env(safe-area-inset-top));bottom:auto;background
 .acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .acts button{min-height:56px;font-weight:600}
 .last{font-size:14px;color:var(--mute);padding:0 4px}
+/* Laptop/Monitor: Kamerabild groß */
+@media (orientation:landscape) and (min-width:1000px) and (min-height:621px){
+  #game{max-width:1700px;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+}
 /* Querformat auf dem Handy: alles auf einen Bildschirm */
 @media (orientation:landscape) and (min-width:560px) and (max-height:340px){
   #game{padding:4px 8px}
@@ -273,6 +280,7 @@ dialog::backdrop{background:rgba(0,0,0,.66)}
   <label class="sw">Ansage der Punkte <input type="checkbox" id="sVoice"></label>
   <label class="sw">Scheiben-Raster einblenden <input type="checkbox" id="sGrid"></label>
   <label class="sw">Erkennung anzeigen (Debug) <input type="checkbox" id="sDebug"></label>
+  <div class="rng" id="camRow" hidden><label for="sCam">Kamera</label><select id="sCam"></select></div>
   <div class="row"><button id="sRef" type="button">Leere Scheibe neu erfassen</button></div>
   <div class="row"><button id="sQuit" type="button">Spiel beenden</button><button id="sClose" type="button" class="pri">Fertig</button></div>
 </div></dialog>
@@ -1188,7 +1196,7 @@ function syncSet() {
   $('sTip').value = CFG.tipH; $('vTip').textContent = CFG.tipH + ' mm';
   $('sVoice').checked = CFG.voice; $('sGrid').checked = CFG.grid; $('sDebug').checked = CFG.debug;
 }
-$('bSet').onclick = () => { syncSet(); $('dSet').showModal(); };
+$('bSet').onclick = () => { syncSet(); if (camOn) listCams(); $('dSet').showModal(); };
 $('sClose').onclick = () => $('dSet').close();
 $('sSens').oninput = e => { CFG.sens = +e.target.value; saveCfg(); syncSet(); tune(); };
 $('sTip').oninput = e => { CFG.tipH = +e.target.value; saveCfg(); syncSet(); };
@@ -1206,16 +1214,33 @@ async function startCam() {
   const msg = $('camMsg');
   msg.hidden = false; msg.innerHTML = '<b>Kamera wird gestartet…</b>';
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return camFail('nohttps');
+  const base = { width: { ideal: 1920 }, height: { ideal: 1080 } }, std = Object.assign({ facingMode: { ideal: 'environment' } }, base);
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
-  } catch (e) { return camFail(e && e.name); }
+    stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: CFG.camId ? Object.assign({ deviceId: { exact: CFG.camId } }, base) : std });
+  } catch (e) {
+    if (!CFG.camId || !/Overconstrained|NotFound/.test(e && e.name)) return camFail(e && e.name);
+    CFG.camId = ''; saveCfg(); // gewählte Kamera nicht mehr da -> Standardkamera
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: std }); } catch (e2) { return camFail(e2 && e2.name); }
+  }
   vid.srcObject = stream;
   try { await vid.play(); } catch (e) {}
   if (!vid.videoWidth) await new Promise(r => vid.addEventListener('loadedmetadata', r, { once: true }));
   camOn = true; msg.hidden = true;
   await setupZoom();
-  keepAwake(); layout(); loadCalib();
+  keepAwake(); layout(); loadCalib(); listCams();
 }
+// Kameraliste (z. B. externe Webcam am Laptop)
+async function listCams() {
+  let devs = []; try { devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch (e) {}
+  let cur = ''; try { cur = track && track.getSettings ? track.getSettings().deviceId || '' : ''; } catch (e) {}
+  $('camRow').hidden = devs.length < 2;
+  $('sCam').innerHTML = devs.map((d, i) => `<option value="${esc(d.deviceId)}"${d.deviceId === cur ? ' selected' : ''}>${esc(d.label || 'Kamera ' + (i + 1))}</option>`).join('');
+}
+$('sCam').onchange = async e => {
+  CFG.camId = e.target.value; saveCfg(); $('dSet').close();
+  if (mode === 'cal') exitCal();
+  stopCam(); calib = null; tracker = null; clearMarks(); await startCam();
+};
 // Echter Kamera-Zoom, wo der Browser ihn anbietet (v. a. Chrome auf Android)
 let track = null, hwz = null;
 async function setupZoom() {
@@ -1231,10 +1256,10 @@ async function setupZoom() {
   layout();
 }
 async function applyZoom(v) { try { await track.applyConstraints({ advanced: [{ zoom: +v }] }); } catch (e) {} }
-$('zr').oninput = e => { $('zv').textContent = (+e.target.value).toFixed(1) + '×'; applyZoom(e.target.value); };
+$('zr').oninput = e => { $('zv').textContent = (+e.target.value).toFixed(1) + '×'; if (mode === 'cal') unfreeze(); applyZoom(e.target.value); };
 $('zr').onchange = e => {
   CFG.hwZoom = +e.target.value; saveCfg();
-  setTimeout(() => { calib = null; tracker = null; if (mode === 'cal') autoCal(false); else loadCalib(); }, 500);
+  setTimeout(() => { calib = null; tracker = null; if (mode === 'cal') autoCal(false); else loadCalib(); }, 300);
 };
 function camFail(kind) {
   camOn = false;
@@ -1313,7 +1338,7 @@ $('bSize').onclick = () => { CFG.small = !CFG.small; saveCfg(); layout(); };
 /* ---------- Kalibrierung & Tracker ---------- */
 let calib = null, roi = null, tracker = null, lastDet = null, dbgCan = null;
 const pcan = document.createElement('canvas'), pctx = pcan.getContext('2d');
-const dimKey = () => vid.videoWidth + 'x' + vid.videoHeight + (hwz ? '@' + (+$('zr').value).toFixed(1) : '');
+const dimKey = () => vid.videoWidth + 'x' + vid.videoHeight + (hwz ? '@' + (+$('zr').value).toFixed(1) : '') + (CFG.camId ? '#' + CFG.camId.slice(0, 12) : '');
 function loadCalib() {
   const pts = CFG.cal[dimKey()];
   if (pts && setCalib(pts)) { focusView(); return; }
@@ -1343,31 +1368,49 @@ function viewAngle(c) {
 // Kalibriermodus
 let mode = 'play', hand = [], active = 0, drag = null, placedAll = false, calNote = '';
 const MINI = boardSVG(REAL, false).replace('<g id="pickMark"></g>', '');
+// Standbild: Punkte werden auf einem ruhigen Bild gesetzt, Wackeln beim Tippen spielt keine Rolle
+const still = $('still'), sctx = still.getContext('2d', { willReadFrequently: true });
+let stillData = null, freezeT = 0;
+function freeze() {
+  still.width = vid.videoWidth; still.height = vid.videoHeight;
+  sctx.drawImage(vid, 0, 0);
+  stillData = sctx.getImageData(0, 0, still.width, still.height).data;
+  still.hidden = false; $('cLive').hidden = false; ovDirty = true;
+}
+function unfreeze() { clearTimeout(freezeT); stillData = null; still.hidden = true; $('cLive').hidden = true; }
+function freezeSoon(ms, then) {
+  clearTimeout(freezeT);
+  freezeT = setTimeout(() => { if (mode !== 'cal' || !camOn) return; freeze(); if (then) then(); }, ms);
+}
 function enterCal() {
   if (!camOn) { toast('Ohne Kamera gibt es nichts zu kalibrieren'); return; }
-  mode = 'cal'; document.body.classList.add('cal'); $('calUI').hidden = false;
+  mode = 'cal'; document.body.classList.add('cal'); $('calUI').hidden = false; unfreeze();
   const vw = vid.videoWidth, vh = vid.videoHeight, r = 0.28 * Math.min(vw, vh), cx = vw / 2, cy = vh / 2;
   const saved = CFG.cal[dimKey()];
   hand = saved ? saved.map(p => p.slice()) : DC.CAL_PTS.map(p => [cx + p[0] / 170 * r, cy + p[1] / 170 * r]);
   placedAll = !!saved; active = 0; calNote = saved ? 'saved' : 'search';
   renderCalTools(); layout(); focusView();
-  if (!saved) setTimeout(() => { if (mode === 'cal') autoCal(false); }, 700);
+  freezeSoon(700, () => { if (!saved) autoCal(false, true); });
 }
-function autoCal(loud) {
+function autoCal(loud, haveFrame) {
   if (!camOn) return false;
-  // Von Hand gesetzte Punkte zuerst nur einrasten
-  if (loud && placedAll && (calNote === 'tap' || calNote === 'manual') && snap(false)) { calNote = 'found'; renderCalTools(); return true; }
+  // Von Hand gesetzte Punkte zuerst auf demselben Standbild einrasten
+  if (loud && placedAll && stillData && (calNote === 'tap' || calNote === 'manual') && snap(false)) { calNote = 'found'; renderCalTools(); return true; }
   calNote = 'search'; renderCalTools();
-  return new Promise(res => setTimeout(() => {
-    let r = { ok: false };
-    try { r = DC.autoDetect(grabFrame(), vid.videoWidth, vid.videoHeight); } catch (e) { console.error(e); }
-    if (r.ok) { hand = r.pts; placedAll = true; active = 0; calNote = 'found'; focusView(); toast('Scheibe erkannt', 1500); }
-    else { calNote = 'manual'; placedAll = false; active = 0; toast(loud ? 'Nicht gefunden – ganze Scheibe ins Bild holen' : 'Bitte die vier Punkte antippen', 2500); }
-    renderCalTools(); res(r.ok);
-  }, 60));
+  return new Promise(res => {
+    const run = () => {
+      let r = { ok: false };
+      try { r = DC.autoDetect(grabFrame(), vid.videoWidth, vid.videoHeight); } catch (e) { console.error(e); }
+      if (r.ok) { hand = r.pts; placedAll = true; active = 0; calNote = 'found'; focusView(); toast('Scheibe erkannt', 1500); }
+      else { calNote = 'manual'; placedAll = false; active = 0; toast(loud ? 'Nicht gefunden – ganze Scheibe ins Bild holen' : 'Bitte die vier Punkte antippen', 2500); }
+      renderCalTools(); res(r.ok);
+    };
+    if (haveFrame && stillData) setTimeout(run, 30); else { unfreeze(); freezeSoon(600, run); }
+  });
 }
+$('cLive').onclick = () => { unfreeze(); freezeSoon(600); };
 function exitCal() {
-  mode = 'play'; document.body.classList.remove('cal'); $('calUI').hidden = true;
+  mode = 'play'; document.body.classList.remove('cal'); $('calUI').hidden = true; unfreeze();
   drag = null; layout(); focusView();
 }
 function renderCalTools() {
@@ -1382,6 +1425,7 @@ $('cAuto').onclick = () => autoCal(true);
 $('cZoom').onclick = zoomStep;
 $('cDone').onclick = () => finishCal();
 function grabFrame() {
+  if (mode === 'cal' && stillData && still.width === vid.videoWidth && still.height === vid.videoHeight) return stillData;
   const c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(vid, 0, 0);
   return x.getImageData(0, 0, c.width, c.height).data;
@@ -1435,6 +1479,17 @@ const endDrag = e => {
 };
 ov.addEventListener('pointerup', endDrag); ov.addEventListener('pointercancel', endDrag);
 $('bCal').onclick = enterCal;
+let nudgeUntil = 0;
+addEventListener('keydown', e => {
+  if (mode !== 'cal' || document.querySelector('dialog[open]')) return;
+  const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (d) {
+    const s = e.shiftKey ? 4 : 0.5; hand[active] = [hand[active][0] + d[0] * s, hand[active][1] + d[1] * s];
+    if (calNote !== 'found') calNote = 'tap'; nudgeUntil = performance.now() + 1500; e.preventDefault();
+  } else if (e.key === 'Tab') { active = (active + (e.shiftKey ? 3 : 1)) % 4; renderCalTools(); e.preventDefault(); }
+  else if (e.key === 'Enter') { finishCal(); e.preventDefault(); }
+  else if (e.key === 'Escape') { $('cX').click(); }
+});
 
 /* ---------- Verarbeitung ---------- */
 let lastProc = 0, marks = [], lastDbg = null, ovDirty = true, ovEmpty = false, procMs = 0, newFrame = true;
@@ -1531,7 +1586,7 @@ function draw() {
       ctx.fillStyle = i === active ? 'rgba(225,40,61,.92)' : 'rgba(12,15,14,.8)'; ctx.fillRect(p[0] - tw / 2, p[1] - 36 * lw, tw, 20 * lw);
       ctx.fillStyle = '#fff'; ctx.fillText(DC.CAL_LABELS[i], p[0], p[1] - 26 * lw);
     });
-    if (drag) loupe(hand[drag.i]);
+    if (drag && drag.i >= 0) loupe(hand[drag.i]); else if (performance.now() < nudgeUntil) loupe(hand[active]);
     return;
   }
   if (!calib) return;
@@ -1563,7 +1618,7 @@ function loupe(p) {
   const hs = R / (k * M);
   ctx.save(); ctx.beginPath(); ctx.arc(lx, ly, R, 0, Math.PI * 2); ctx.clip();
   ctx.fillStyle = '#000'; ctx.fillRect(lx - R, ly - R, 2 * R, 2 * R);
-  try { ctx.drawImage(vid, p[0] - hs, p[1] - hs, 2 * hs, 2 * hs, lx - R, ly - R, 2 * R, 2 * R); } catch (e) {}
+  try { ctx.drawImage(mode === 'cal' && !still.hidden ? still : vid, p[0] - hs, p[1] - hs, 2 * hs, 2 * hs, lx - R, ly - R, 2 * R, 2 * R); } catch (e) {}
   const H = DC.convex(hand) ? DC.homography(DC.CAL_PTS, hand) : null;
   if (H) {
     ctx.setTransform(dpr * k * M, 0, 0, dpr * k * M, dpr * (lx - p[0] * k * M), dpr * (ly - p[1] * k * M));
@@ -1584,7 +1639,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = 'a55c0f7514';
+const APP_VERSION = '76d92c9452';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
