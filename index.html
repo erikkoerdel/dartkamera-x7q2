@@ -39,7 +39,7 @@ button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:
 .prow{display:flex;gap:8px;margin-bottom:8px}
 .prow input{flex:1;min-height:48px;border-radius:12px;border:1px solid var(--line);background:#0f1311;padding:0 14px;font-size:16px}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{flex:1;font-family:var(--num);font-size:22px;font-weight:700}
+.seg button{flex:1;font-family:var(--num);font-size:22px;font-weight:700;padding:0 6px;min-width:40px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
 .sw input{appearance:none;width:52px;height:30px;border-radius:15px;background:#2c3531;position:relative;flex:none;cursor:pointer}
@@ -62,8 +62,8 @@ button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:
 
   <div class="card">
     <h2>Spieler</h2>
+    <div class="seg" id="pcount" style="margin-bottom:10px"></div>
     <div id="plist"></div>
-    <button id="addP" type="button">+ Spieler</button>
   </div>
 
   <div class="card">
@@ -126,7 +126,8 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
 #cHint svg{width:100%;height:100%;display:block}
 .zpill{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;width:min(36vw,300px);min-height:46px;padding:0 16px;border-radius:999px;background:rgba(10,12,11,.7);color:#fff;font-size:14px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .zpill input{flex:1;min-width:0;accent-color:var(--red)}
-@media (orientation:portrait){.zpill{bottom:calc(76px + env(safe-area-inset-bottom));width:min(84vw,340px)}}
+#evPill{bottom:calc(68px + env(safe-area-inset-bottom))}
+@media (orientation:portrait){.zpill{bottom:calc(76px + env(safe-area-inset-bottom));width:min(84vw,340px)}#evPill{bottom:calc(130px + env(safe-area-inset-bottom))}}
 #pill{position:absolute;left:10px;top:10px;background:rgba(10,12,11,.78);border-radius:999px;padding:6px 12px 6px 28px;font-size:14px;font-weight:600;pointer-events:none}
 #pill::before{content:"";position:absolute;left:11px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:var(--pc,#888)}
 #camMsg{position:absolute;inset:0;display:grid;place-content:center;gap:10px;padding:56px 20px 20px;text-align:center;color:var(--mute);font-size:15px}
@@ -156,6 +157,7 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
     <div id="cHint" hidden></div>
     <div class="cbl"><button type="button" class="cb" id="cAuto">Auto</button><button type="button" class="cb" id="cZoom" aria-label="Ansicht vergrößern">1×</button></div>
     <div class="zpill" id="hwZoom" hidden><span>Zoom</span><input type="range" id="zr" aria-label="Kamera-Zoom"><span id="zv"></span></div>
+    <div class="zpill" id="evPill" hidden><span>Licht</span><input type="range" id="evr" aria-label="Helligkeit"><span id="evv"></span></div>
     <button type="button" class="cb pri" id="cDone">Fertig</button>
   </div>
 
@@ -168,6 +170,9 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
 .pl .rem{font-family:var(--num);font-weight:700;font-size:clamp(48px,14vw,88px);font-size:min(clamp(48px,14vw,88px),52cqi);line-height:1}
 .pl .meta{font-size:13px;color:var(--mute)}
 .pl.on{background:var(--red);border-color:var(--red);color:#fff}
+#players.many .pl{padding:6px 10px 8px}
+#players.many .pl .rem{font-size:clamp(30px,9vw,52px);font-size:min(clamp(30px,9vw,52px),48cqi)}
+#players.many .pl .meta{font-size:13px}
 .pl.on .meta{color:rgba(255,255,255,.85)}
 .turn{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px}
 .slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.1fr);gap:8px}
@@ -208,6 +213,11 @@ body.cal #toast{top:calc(60px + env(safe-area-inset-top));bottom:auto;background
   .pl{padding:5px 10px 7px;border-radius:12px}
   .pl .nm{font-size:14px}
   .pl .rem{font-size:clamp(30px,14vh,64px);font-size:min(clamp(30px,15vh,66px),52cqi)}
+  #players.many{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #players.many .pl{padding:3px 8px 4px}
+  #players.many .pl .nm{font-size:13px}
+  #players.many .pl .rem{font-size:clamp(22px,8vh,40px);font-size:min(clamp(22px,8vh,40px),48cqi)}
+  #players.many .pl .meta{display:none}
   .pl .meta{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .turn{padding:7px 8px;border-radius:12px}
   .slots{gap:6px}
@@ -524,7 +534,7 @@ function sampler(img, W, Hh) {
   };
 }
 // Anteil der Felder, deren Farbe zum Raster passt (0..1)
-function verifyCalib(img, W, Hh, H) {
+function verifyCalib(img, W, Hh, H, mono) {
   const col = sampler(img, W, Hh); let ok = 0, n = 0;
   const at = (r, deg) => { const o = [0, 0, 0], a = deg * Math.PI / 180, p = apply(H, r * Math.cos(a), -r * Math.sin(a)); return col(p[0], p[1], o) ? o : null; };
   for (let i = 0; i < 20; i++) {
@@ -533,13 +543,13 @@ function verifyCalib(img, W, Hh, H) {
       const a = at(r, c), b = at(r, c - 18); n++;
       if (a && b && (ev ? darker(a, b) : darker(b, a))) ok++;
     }
-    for (const r of [103, 166]) { const a = at(r, c); n++; if (a && (ev ? isRed(a) : isGreen(a))) ok++; }
+    if (!mono) for (const r of [103, 166]) { const a = at(r, c); n++; if (a && (ev ? isRed(a) : isGreen(a))) ok++; }
   }
   return ok / n;
 }
-function refineCalib(img, W, Hh, pts, iters = 5) {
+function refineCalib(img, W, Hh, pts, iters = 5, mono = false) {
   let H = homography(CAL_PTS, pts); if (!H) return null;
-  const col = sampler(img, W, Hh), q0 = verifyCalib(img, W, Hh, H);
+  const col = sampler(img, W, Hh), q0 = verifyCalib(img, W, Hh, H, mono);
   const prof = [], tmp = [0, 0, 0];
   const L = cL, red = isRed, green = isGreen, cream = isCream;
   // Erwartete Farbwechsel: even=Segment mit schwarzem Single/rotem Ring, odd=creme/grün
@@ -548,6 +558,12 @@ function refineCalib(img, W, Hh, pts, iters = 5) {
     162: ev => ev ? (i, o) => darker(i, o) && red(o) : (i, o) => cream(i) && green(o),
     107: ev => ev ? (i, o) => red(i) && darker(o, i) : (i, o) => green(i) && cream(o),
     99: ev => ev ? (i, o) => darker(i, o) && red(o) : (i, o) => cream(i) && green(o),
+  };
+  const kindsMono = {
+    170: () => (i, o) => darker(o, i),
+    162: ev => ev ? (i, o) => darker(i, o) : null,
+    107: ev => ev ? (i, o) => darker(o, i) : null,
+    99: ev => ev ? (i, o) => darker(i, o) : null,
   };
   const idxAt = deg => ((Math.round((90 - deg) / 18) % 20) + 20) % 20;
   // Profil abtasten, stärkste Kante mit passendem Farbwechsel (subpixel) suchen
@@ -574,7 +590,8 @@ function refineCalib(img, W, Hh, pts, iters = 5) {
     for (const Rk of [99, 107, 162, 170]) for (let j = 0; j < 80; j++) {
       const deg = (j + 0.5) * 4.5, off = ((deg - 9) % 18 + 18) % 18;
       if (off < 2 || off > 16) continue;
-      const ok = kinds[Rk](idxAt(deg) % 2 === 0);
+      const ok = (mono ? kindsMono : kinds)[Rk](idxAt(deg) % 2 === 0);
+      if (!ok) continue;
       const th = deg * Math.PI / 180, cs = Math.cos(th), sn = -Math.sin(th), n = Math.round(2 * win / st) + 1;
       const k = edge(i => { const r = Rk - win + i * st; return apply(H, r * cs, r * sn); }, n, ok);
       if (k === null) continue;
@@ -598,7 +615,7 @@ function refineCalib(img, W, Hh, pts, iters = 5) {
   const out = CAL_PTS.map(p => apply(H, p[0], p[1]));
   const moved = Math.max(...out.map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1])));
   const span = Math.hypot(pts[0][0] - pts[2][0], pts[0][1] - pts[2][1]);
-  const q = verifyCalib(img, W, Hh, H);
+  const q = verifyCalib(img, W, Hh, H, mono);
   if (used < 60 || rms > 2.5 || moved > 0.15 * span || !convex(out) || q < 0.8 || q < q0) return { ok: false, used, rms, moved, q, q0 };
   return { ok: true, pts: out, used, rms, moved, q, q0 };
 }
@@ -733,6 +750,13 @@ function autoDetect(img, W, Hh) {
   if (!best) return { ok: false };
   return Object.assign({ ok: best.refined && best.q >= 0.8 }, best);
 }
+// Erst mit Farben, sonst nur mit Hell/Dunkel einrasten (z. B. bei eingeschalteter Scheibenbeleuchtung)
+function refineAny(img, W, Hh, pts, iters) {
+  const r = refineCalib(img, W, Hh, pts, iters);
+  if (r && r.ok) return r;
+  const m = refineCalib(img, W, Hh, pts, iters, true);
+  return m && m.ok ? Object.assign(m, { mono: true }) : r;
+}
 function inv2(M) { const d = M[0] * M[3] - M[1] * M[2]; return d ? [M[3] / d, -M[1] / d, -M[2] / d, M[0] / d] : null; }
 
 /* ---------- Bildvergleich ---------- */
@@ -748,6 +772,20 @@ function diffMask(a, b, n, thr, out) {
     d = a[i + 1] - b[i + 1] - o1; s += d < 0 ? -d : d;
     d = a[i + 2] - b[i + 2] - o2; s += d < 0 ? -d : d;
     if (s > thr) { out[p] = 1; cnt++; } else out[p] = 0;
+  }
+  return cnt;
+}
+function diffMaskTol(a, b, w, h, thr, out) {
+  const [o0, o1, o2] = offsets(a, b); let cnt = 0; out.fill(0);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const p = y * w + x, i = p * 4, a0 = a[i] - o0, a1 = a[i + 1] - o1, a2 = a[i + 2] - o2;
+    let best = 1e9;
+    for (let dy = -1; dy <= 1 && best > thr; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const j = i + (dy * w + dx) * 4;
+      let d = a0 - b[j], s = d < 0 ? -d : d; d = a1 - b[j + 1]; s += d < 0 ? -d : d; d = a2 - b[j + 2]; s += d < 0 ? -d : d;
+      if (s < best) { best = s; if (best <= thr) break; }
+    }
+    if (best > thr) { out[p] = 1; cnt++; }
   }
   return cnt;
 }
@@ -774,13 +812,60 @@ function clean(src, dst, w, h) {
   return cnt;
 }
 
+// Öffnung: Erodieren + Dilatieren (3x3) entfernt bis zu 2 px dünne Linien, z. B. Kanten bei Fokuswechsel
+function opening(src, tmp, dst, w, h) {
+  tmp.fill(0); dst.fill(0);
+  for (let y = 1; y < h - 1; y++) { let p = y * w + 1; for (let x = 1; x < w - 1; x++, p++) {
+    if (src[p] && src[p - 1] && src[p + 1] && src[p - w] && src[p + w] && src[p - w - 1] && src[p - w + 1] && src[p + w - 1] && src[p + w + 1]) tmp[p] = 1;
+  } }
+  let cnt = 0;
+  for (let y = 1; y < h - 1; y++) { let p = y * w + 1; for (let x = 1; x < w - 1; x++, p++) {
+    if (tmp[p] || tmp[p - 1] || tmp[p + 1] || tmp[p - w] || tmp[p + w] || tmp[p - w - 1] || tmp[p - w + 1] || tmp[p + w - 1] || tmp[p + w + 1]) { dst[p] = 1; cnt++; }
+  } }
+  return cnt;
+}
+// Globalen Bildversatz suchen (z. B. Linsenwechsel), Summe absoluter Helligkeitsdifferenzen auf einem Raster
+function bestShift(a, b, w, h, R) {
+  let best = [0, 0], bs = Infinity;
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    let s = 0;
+    for (let y = R; y < h - R; y += 3) for (let x = R; x < w - R; x += 3) {
+      const i = (y * w + x) * 4, j = ((y - dy) * w + (x - dx)) * 4;
+      const d = (a[i] + a[i + 1] + a[i + 2]) - (b[j] + b[j + 1] + b[j + 2]); s += d < 0 ? -d : d;
+    }
+    if (s < bs) { bs = s; best = [dx, dy]; }
+  }
+  return best;
+}
+// 5x5-Kastenfilter: macht den Vergleich unempfindlich gegen leichte Unschärfe (Fokus)
+function boxBlur2(src, w, h, out, tmp) {
+  for (let y = 0; y < h; y++) { const row = y * w;
+    for (let c = 0; c < 3; c++) { let s = 0;
+      for (let k = -2; k <= 2; k++) s += src[(row + Math.min(w - 1, Math.max(0, k))) * 4 + c];
+      for (let x = 0; x < w; x++) { tmp[(row + x) * 3 + c] = s; s += src[(row + Math.min(w - 1, x + 3)) * 4 + c] - src[(row + Math.max(0, x - 2)) * 4 + c]; } } }
+  for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) { let s = 0;
+    for (let k = -2; k <= 2; k++) s += tmp[(Math.min(h - 1, Math.max(0, k)) * w + x) * 3 + c];
+    for (let y = 0; y < h; y++) { const o = (y * w + x) * 4; out[o + c] = s / 25; if (c === 0) out[o + 3] = 255;
+      s += tmp[(Math.min(h - 1, y + 3) * w + x) * 3 + c] - tmp[(Math.max(0, y - 2) * w + x) * 3 + c]; } }
+  return out;
+}
+function shifted(b, w, h, dx, dy, out) { // out[x,y] = b[x-dx, y-dy]
+  for (let y = 0; y < h; y++) { const sy = Math.min(h - 1, Math.max(0, y - dy));
+    for (let x = 0; x < w; x++) { const sx = Math.min(w - 1, Math.max(0, x - dx)), i = (y * w + x) * 4, j = (sy * w + sx) * 4;
+      out[i] = b[j]; out[i + 1] = b[j + 1]; out[i + 2] = b[j + 2]; out[i + 3] = 255; } }
+  return out;
+}
+
 /* ---------- Tracker: erkennt neue Darts und gezogene Darts ---------- */
 class Tracker {
   constructor(w, h, R) {
     this.w = w; this.h = h; this.R = R; this.n = w * h;
     this.thr = 60; this.stableN = 4; this.dirAt = null;
     this.prev = null; this.ref = null; this.empty = null;
-    this.mA = new Uint8Array(this.n); this.mB = new Uint8Array(this.n); this.mC = new Uint8Array(this.n);
+    this.mA = new Uint8Array(this.n); this.mB = new Uint8Array(this.n); this.mC = new Uint8Array(this.n); this.mD = new Uint8Array(this.n);
+    this.sh = new Uint8ClampedArray(this.n * 4); this.sh2 = new Uint8ClampedArray(this.n * 4); this.why = '';
+    this.bt = new Uint16Array(this.n * 3); this.bCur = new Uint8ClampedArray(this.n * 4); this.bRef = null; this.bEmp = null;
+    this.bSh = new Uint8ClampedArray(this.n * 4); this.lastShift = null;
     this.lab = new Int32Array(this.n); this.stack = new Int32Array(this.n); this.order = new Int32Array(this.n);
     this.stable = 0; this.bigSince = 0; this.onBoard = 0; this.status = 'init';
     this.minArea = Math.max(18, 0.0016 * R * R); this.maxArea = 0.3 * R * R;
@@ -796,6 +881,7 @@ class Tracker {
     if (!this.ref) {
       if (this.stable >= this.stableN) {
         this.ref = new Uint8ClampedArray(px); this.empty = new Uint8ClampedArray(px);
+        this.bRef = boxBlur2(px, this.w, this.h, new Uint8ClampedArray(this.n * 4), this.bt); this.bEmp = new Uint8ClampedArray(this.bRef);
         this.status = 'ready'; return { type: 'ready' };
       }
       return null;
@@ -803,37 +889,72 @@ class Tracker {
     if (this.stable === this.stableN || (this.stable > this.stableN && this.stable % 6 === 0)) return this.evaluate(px, now);
     return null;
   }
-  mask(a, b, out) { diffMask(a, b, this.n, this.thr, this.mC); return clean(this.mC, out, this.w, this.h); }
+  mask(a, b, out) { diffMaskTol(a, b, this.w, this.h, this.thr, this.mC); return opening(this.mC, this.mD, out, this.w, this.h); }
+  setRef(px) { this.ref.set(px); this.bRef.set(this.bCur); }
+  // Referenzbilder auf neue Kamerageometrie umrechnen: M bildet alte ROI-Koordinaten auf neue ab
+  warpRefs(M) {
+    const Mi = inv3(M); if (!Mi) return false;
+    const { w, h } = this, tmp = new Uint8ClampedArray(this.n * 4);
+    for (const img of [this.ref, this.empty]) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const q = apply(Mi, x, y), o = (y * w + x) * 4;
+        const fx = Math.min(w - 1.001, Math.max(0, q[0])), fy = Math.min(h - 1.001, Math.max(0, q[1]));
+        const xi = fx | 0, yi = fy | 0, ax = fx - xi, ay = fy - yi, i = (yi * w + xi) * 4, j = i + w * 4;
+        for (let c = 0; c < 3; c++) tmp[o + c] = (img[i + c] * (1 - ax) + img[i + 4 + c] * ax) * (1 - ay) + (img[j + c] * (1 - ax) + img[j + 4 + c] * ax) * ay;
+        tmp[o + 3] = 255;
+      }
+      img.set(tmp);
+    }
+    boxBlur2(this.ref, w, h, this.bRef, this.bt); boxBlur2(this.empty, w, h, this.bEmp, this.bt);
+    this.bigSince = 0; this.bigN = 0; this.bigAsked = false; this.stable = Math.min(this.stable, this.stableN - 1);
+    return true;
+  }
+  setEmpty(px) { this.empty.set(px); this.bEmp.set(this.bCur); }
   evaluate(px, now) {
-    const c = this.mask(px, this.ref, this.mA);
+    const { w, h } = this, bc = boxBlur2(px, w, h, this.bCur, this.bt);
+    let ref = this.ref, c = this.mask(bc, this.bRef, this.mA);
+    this.lastShift = null;
+    // Ganzes Bild verschoben (Linsenwechsel, Stoß)? Versatz herausrechnen
+    if (c > this.maxArea) {
+      const [dx, dy] = bestShift(bc, this.bRef, w, h, 5);
+      if (dx || dy) {
+        const c2 = this.mask(bc, shifted(this.bRef, w, h, dx, dy, this.bSh), this.mB);
+        if (c2 < c * 0.5) { c = c2; this.mA.set(this.mB); ref = shifted(this.ref, w, h, dx, dy, this.sh); this.lastShift = [dx, dy]; }
+      }
+    }
     if (this.wantDebug) this.debug = { mask: this.mA.slice(), tip: null, u: null };
     if (c < this.minArea) {
-      this.ref.set(px); if (!this.onBoard) this.empty.set(px);
-      this.bigSince = 0; this.status = 'ready'; return null;
+      this.setRef(px); if (!this.onBoard) this.setEmpty(px);
+      this.bigSince = 0; this.status = 'ready'; this.why = this.lastShift ? 'Bild verschoben' : 'nichts'; return this.lastShift ? { type: 'shift', shift: this.lastShift } : null;
     }
-    this.mask(px, this.empty, this.mB);
+    let ce = this.mask(bc, this.bEmp, this.mB);
+    if (ce > this.maxArea) {
+      const [dx, dy] = bestShift(bc, this.bEmp, w, h, 5);
+      if (dx || dy) ce = this.mask(bc, shifted(this.bEmp, w, h, dx, dy, this.sh2), this.mB);
+    }
     let both = 0;
     for (let i = 0; i < this.n; i++) if (this.mA[i] & this.mB[i]) both++;
     if (both / c < 0.35) { // Bild ist wieder wie die leere Scheibe -> Darts gezogen
-      this.ref.set(px); this.empty.set(px); this.bigSince = 0; this.status = 'ready';
-      const had = this.onBoard; this.onBoard = 0;
+      this.setRef(px); this.setEmpty(px); this.bigSince = 0; this.status = 'ready';
+      const had = this.onBoard; this.onBoard = 0; this.why = 'gezogen';
       return had ? { type: 'removed' } : null;
     }
-    if (c > this.maxArea) { // Hand, Person oder Lichtwechsel
-      if (!this.bigSince) this.bigSince = now;
+    if (c > this.maxArea) { // Hand, Person, Lichtwechsel – oder Kamera/Linse hat sich bewegt
+      if (!this.bigSince) { this.bigSince = now; this.bigN = 0; this.bigAsked = false; }
+      if (++this.bigN >= 2 && !this.bigAsked) { this.bigAsked = true; this.status = 'blocked'; this.why = 'großer Wechsel – prüfe Geometrie'; return { type: 'big' }; }
       if (now - this.bigSince > 2500) {
-        this.ref.set(px); if (!this.onBoard) this.empty.set(px);
-        this.bigSince = 0; this.status = 'ready'; return { type: 'reset' };
+        this.setRef(px); if (!this.onBoard) this.setEmpty(px);
+        this.bigSince = 0; this.status = 'ready'; this.why = 'neu gesetzt'; return { type: 'reset' };
       }
-      this.status = 'blocked'; return null;
+      this.status = 'blocked'; this.why = 'verdeckt (' + c + ' px)'; return null;
     }
-    this.bigSince = 0;
-    const r = this.analyze(this.mA, px, this.ref);
-    this.ref.set(px); this.status = 'ready';
-    if (!r) return null;
+    this.bigSince = 0; this.bigN = 0; this.bigAsked = false;
+    const r = this.analyze(this.mA, px, ref);
+    this.setRef(px); this.status = 'ready';
+    if (!r) { this.why = 'keine Dartform'; return null; }
     if (this.debug) { this.debug.tip = r.tip; this.debug.u = r.u; this.debug.c = r.c; }
-    this.onBoard++;
-    return Object.assign({ type: 'dart' }, r);
+    this.onBoard++; this.why = 'Dart (' + r.area + ' px)';
+    return Object.assign({ type: 'dart', shift: this.lastShift }, r);
   }
   analyze(m, a, b) {
     const { w, h, lab, stack, order } = this;
@@ -908,11 +1029,16 @@ class Tracker {
     let ext = 0;
     if (a && b) {
       const [o0, o1, o2] = offsets(a, b), lim = this.thr * 0.45, maxSteps = Math.round(0.12 * this.R * 2);
-      const at = (x, y) => {
+      const at = (x, y) => { // kleinster Unterschied zur 3x3-Nachbarschaft: Kanten mit 1 px Versatz zählen nicht
         const xi = Math.round(x), yi = Math.round(y);
-        if (xi < 0 || yi < 0 || xi >= w || yi >= h) return 0;
-        const i = (yi * w + xi) * 4;
-        return Math.abs(a[i] - b[i] - o0) + Math.abs(a[i + 1] - b[i + 1] - o1) + Math.abs(a[i + 2] - b[i + 2] - o2);
+        if (xi < 1 || yi < 1 || xi >= w - 1 || yi >= h - 1) return 0;
+        const i = (yi * w + xi) * 4; let best = 1e9;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const j = i + (dy * w + dx) * 4;
+          const v = Math.abs(a[i] - b[j] - o0) + Math.abs(a[i + 1] - b[j + 1] - o1) + Math.abs(a[i + 2] - b[j + 2] - o2);
+          if (v < best) best = v;
+        }
+        return best;
       };
       let miss = 0;
       for (let k = 1; k <= maxSteps; k++) {
@@ -971,7 +1097,7 @@ const CHECKOUT = (function () {
 })();
 
 const api = { ORDER, RING, CAL_PTS, CAL_LABELS, OLD_CAL_PTS, mk, scoreAt, homography, inv3, apply, camModel, camProject, camHs,
-  convex, makeCalib, makeRoi, refineCalib, verifyCalib, autoDetect, fitEllipse, lsqHomography, diffMask, motion, clean, Tracker, evalLeg, CHECKOUT };
+  convex, makeCalib, makeRoi, refineCalib, refineAny, verifyCalib, autoDetect, fitEllipse, lsqHomography, diffMask, motion, clean, Tracker, evalLeg, CHECKOUT };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.DC = api;
 })(typeof self !== 'undefined' ? self : this);
 
@@ -1032,15 +1158,18 @@ function schemR(r) {
 
 /* ---------- Setup ---------- */
 function renderSetup() {
-  $('plist').innerHTML = CFG.names.map((n, i) => `<div class="prow"><input aria-label="Name Spieler ${i + 1}" data-i="${i}" value="${esc(n)}" maxlength="16">${CFG.names.length > 1 ? `<button type="button" data-del="${i}" aria-label="Spieler entfernen">✕</button>` : ''}</div>`).join('');
-  $('addP').hidden = CFG.names.length >= 4;
+  $('pcount').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map(v => `<button type="button" data-pc="${v}" aria-pressed="${CFG.names.length === v}" aria-label="${v} Spieler">${v}</button>`).join('');
+  $('plist').innerHTML = CFG.names.map((n, i) => `<div class="prow"><input aria-label="Name Spieler ${i + 1}" data-i="${i}" value="${esc(n)}" maxlength="16"></div>`).join('');
   $('modes').innerHTML = [301, 501, 701].map(v => `<button type="button" data-start="${v}" aria-pressed="${CFG.start === v}">${v}</button>`).join('');
   $('dout').checked = CFG.dout;
   $('resume').hidden = !(G && G.turns && G.turns.length && G.won < 0);
 }
 $('plist').addEventListener('input', e => { const i = e.target.dataset.i; if (i != null) { CFG.names[i] = e.target.value; saveCfg(); } });
-$('plist').addEventListener('click', e => { const i = e.target.dataset.del; if (i != null) { CFG.names.splice(+i, 1); saveCfg(); renderSetup(); } });
-$('addP').onclick = () => { CFG.names.push('Spieler ' + (CFG.names.length + 1)); saveCfg(); renderSetup(); };
+$('pcount').onclick = e => {
+  const v = +e.target.dataset.pc; if (!v) return;
+  while (CFG.names.length < v) CFG.names.push('Spieler ' + (CFG.names.length + 1));
+  CFG.names.length = v; saveCfg(); renderSetup();
+};
 $('modes').onclick = e => { const v = e.target.dataset.start; if (v) { CFG.start = +v; saveCfg(); renderSetup(); } };
 $('dout').onchange = e => { CFG.dout = e.target.checked; saveCfg(); };
 $('go').onclick = () => {
@@ -1128,6 +1257,7 @@ function render() {
   const e = DC.evalLeg(G), t = cur();
   $('players').style.setProperty('--cols', G.players.length === 1 ? 1 : 2);
   $('players').style.setProperty('--n', G.players.length);
+  $('players').classList.toggle('many', G.players.length >= 5);
   $('players').innerHTML = G.players.map((p, i) => {
     const avg = e.dc[i] ? (e.pts[i] / e.dc[i] * 3).toFixed(1) : '–';
     return `<div class="pl${i === t.p ? ' on' : ''}"><div class="nm">${esc(p.name)}</div><div class="rem">${e.rem[i]}</div><div class="meta">Ø ${avg} · Legs ${G.legs[i]}</div></div>`;
@@ -1226,8 +1356,37 @@ async function startCam() {
   try { await vid.play(); } catch (e) {}
   if (!vid.videoWidth) await new Promise(r => vid.addEventListener('loadedmetadata', r, { once: true }));
   camOn = true; msg.hidden = true;
-  await setupZoom();
+  await setupZoom(); await setupCamControls();
   keepAwake(); layout(); loadCalib(); listCams();
+  if (calib) { lockFocus(true); meterOnBoard(); }
+}
+// Belichtung, Fokus und Messpunkt – nur wo der Browser sie anbietet (v. a. Chrome auf Android)
+let camCaps = {};
+const fmtEv = v => (v > 0 ? '+' : '') + (+v).toFixed(1);
+async function applyCam(c) { try { await track.applyConstraints({ advanced: [c] }); return true; } catch (e) { return false; } }
+async function setupCamControls() {
+  camCaps = {}; try { camCaps = track && track.getCapabilities ? track.getCapabilities() : {}; } catch (e) {}
+  const ec = camCaps.exposureCompensation;
+  if (ec && ec.max > ec.min) {
+    const r = $('evr'); r.min = ec.min; r.max = ec.max; r.step = ec.step || 0.1;
+    const v = Math.min(ec.max, Math.max(ec.min, CFG.ev || 0)); r.value = v; $('evv').textContent = fmtEv(v); $('evPill').hidden = false;
+    if (v) await applyCam({ exposureCompensation: v });
+  } else $('evPill').hidden = true;
+}
+$('evr').oninput = e => { $('evv').textContent = fmtEv(e.target.value); if (mode === 'cal') unfreeze(); applyCam({ exposureCompensation: +e.target.value }); };
+$('evr').onchange = e => { CFG.ev = +e.target.value; saveCfg(); if (mode === 'cal') freezeSoon(700); };
+function lockFocus(on) {
+  const fm = camCaps.focusMode || [];
+  if (on) {
+    if (fm.includes('manual')) { let fd = null; try { fd = track.getSettings().focusDistance; } catch (e) {} applyCam(fd != null ? { focusMode: 'manual', focusDistance: fd } : { focusMode: 'manual' }); }
+    else if (fm.includes('single-shot')) applyCam({ focusMode: 'single-shot' });
+  } else if (fm.includes('continuous')) applyCam({ focusMode: 'continuous' });
+}
+function meterOnBoard() {
+  try {
+    if (!calib || !navigator.mediaDevices.getSupportedConstraints().pointsOfInterest) return;
+    const c = DC.apply(calib.H, 0, 0); applyCam({ pointsOfInterest: [{ x: c[0] / vid.videoWidth, y: c[1] / vid.videoHeight }] });
+  } catch (e) {}
 }
 // Kameraliste (z. B. externe Webcam am Laptop)
 async function listCams() {
@@ -1384,7 +1543,7 @@ function freezeSoon(ms, then) {
 }
 function enterCal() {
   if (!camOn) { toast('Ohne Kamera gibt es nichts zu kalibrieren'); return; }
-  mode = 'cal'; document.body.classList.add('cal'); $('calUI').hidden = false; unfreeze();
+  mode = 'cal'; document.body.classList.add('cal'); $('calUI').hidden = false; unfreeze(); lockFocus(false);
   const vw = vid.videoWidth, vh = vid.videoHeight, r = 0.28 * Math.min(vw, vh), cx = vw / 2, cy = vh / 2;
   const saved = CFG.cal[dimKey()];
   hand = saved ? saved.map(p => p.slice()) : DC.CAL_PTS.map(p => [cx + p[0] / 170 * r, cy + p[1] / 170 * r]);
@@ -1435,7 +1594,7 @@ function grabLive() {
 }
 function snap(loud) {
   if (!DC.convex(hand)) { if (loud) toast('Die vier Punkte bilden kein Viereck'); return false; }
-  const r = DC.refineCalib(grabFrame(), vid.videoWidth, vid.videoHeight, hand);
+  const r = DC.refineAny(grabFrame(), vid.videoWidth, vid.videoHeight, hand);
   if (r && r.ok) { hand = r.pts; toast('Eingerastet', 1500); return true; }
   if (loud) toast('Einrasten hat nicht geklappt', 2500);
   return false;
@@ -1447,7 +1606,7 @@ function finishCal() {
   if (finishing) return;
   const W = vid.videoWidth, H = vid.videoHeight, c = DC.makeCalib(hand, W, H);
   if (!c) { toast('Die vier Punkte bilden kein gültiges Viereck'); return; }
-  const q = DC.verifyCalib(grabFrame(), W, H, c.H);
+  const fr = grabFrame(), q = Math.max(DC.verifyCalib(fr, W, H, c.H), DC.verifyCalib(fr, W, H, c.H, true));
   if (q < 0.6 && !finishCal.warned) { finishCal.warned = true; toast('Raster passt nicht gut – „Auto“ oder nochmal „Fertig“', 3500); return; }
   finishCal.warned = false;
   // Live-Abgleich: kurz warten, bis das Handy nach dem Tippen ruhig ist, dann am echten Bild einrasten
@@ -1456,26 +1615,45 @@ function finishCal() {
     finishing = false; b.disabled = false; b.textContent = 'Fertig';
     if (mode !== 'cal' || !camOn || vid.videoWidth !== W) return;
     const live = grabLive(); let pts = hand, note = '';
-    const r = DC.refineCalib(live, W, H, hand, 4);
+    const r = DC.refineAny(live, W, H, hand, 4);
     if (r && r.ok) { const m = maxMove(r.pts, hand); pts = r.pts; if (m > 2) note = `Kamera hatte sich ${Math.round(m)} px bewegt – angepasst`; }
-    else if (q >= 0.6 && DC.verifyCalib(live, W, H, c.H) < 0.6) {
+    else if (q >= 0.6 && Math.max(DC.verifyCalib(live, W, H, c.H), DC.verifyCalib(live, W, H, c.H, true)) < 0.6) {
       toast('Kamera hat sich bewegt – bitte nochmal', 3000); unfreeze(); freezeSoon(600, () => autoCal(false, true)); return;
     }
-    CFG.cal[dimKey()] = r2(pts); saveCfg(); setCalib(pts); exitCal();
+    CFG.cal[dimKey()] = r2(pts); saveCfg(); setCalib(pts); exitCal(); lockFocus(true); meterOnBoard();
     toast(note || (viewAngle(c) < 22 ? 'Kalibriert – seitlich aufgestellt wird es genauer' : 'Kalibriert'), note ? 3500 : 2500);
   }, 600);
 }
-// Im Spiel: leere Scheibe und ruhiges Bild -> prüfen, ob die Kamera verrutscht ist, und nachführen
-let lastDrift = 0, driftMs = 20000;
-function driftCheck() {
-  if (!calib || mode !== 'play' || !camOn) return;
+// Großer Bildwechsel: hat sich die Kamera/Linse bewegt? Dann Geometrie und Referenzbilder umrechnen, Darts bleiben erkennbar
+function geoCheck() {
+  if (!calib || mode !== 'play' || !camOn || !tracker) return;
   const W = vid.videoWidth, H = vid.videoHeight; let r = null;
-  try { r = DC.refineCalib(grabLive(), W, H, calib.pts, 3); } catch (e) { return; }
+  try { r = DC.refineAny(grabLive(), W, H, calib.pts, 3); } catch (e) { return; }
   if (!r || !r.ok) return;
   const m = maxMove(r.pts, calib.pts);
-  if (m < 1.5 || m > 80) return;
-  CFG.cal[dimKey()] = r2(r.pts); saveCfg(); setCalib(r.pts, true);
-  toast('Kamera leicht verrutscht – Kalibrierung nachgeführt', 3000);
+  if (m < 1.5 || m > 120) return;
+  const c = DC.makeCalib(r.pts, W, H); if (!c) return;
+  const S = [roi.s, 0, -roi.s * roi.x, 0, roi.s, -roi.s * roi.y, 0, 0, 1], Si = DC.inv3(S);
+  const M = mulM(S, mulM(c.H, mulM(calib.Hi, Si)));
+  if (!tracker.warpRefs(M)) return;
+  calib = c; CFG.cal[dimKey()] = r2(r.pts); saveCfg();
+  toast('Kamerabild hat sich verschoben – nachgeführt', 2500);
+}
+function mulM(a, b) { const r = new Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]; return r; }
+// Im Spiel: leere Scheibe und ruhiges Bild -> prüfen, ob die Kamera verrutscht ist, und nachführen
+let lastDrift = 0, driftMs = 20000;
+function driftCheck(soft) {
+  if (!calib || mode !== 'play' || !camOn) return false;
+  const W = vid.videoWidth, H = vid.videoHeight; let r = null;
+  try { r = DC.refineAny(grabLive(), W, H, calib.pts, 3); } catch (e) { return false; }
+  if (!r || !r.ok) return false;
+  const m = maxMove(r.pts, calib.pts);
+  if (m < 1.5 || m > 80) return false;
+  CFG.cal[dimKey()] = r2(r.pts); saveCfg();
+  if (soft && m < 30) { const c = DC.makeCalib(r.pts, W, H); if (c) calib = c; } // Darts stecken: nur Geometrie nachführen, Bildvergleich behalten
+  else setCalib(r.pts, true);
+  toast('Kamera verrutscht – Kalibrierung nachgeführt', 3000);
+  return true;
 }
 function evPos(e) { const b = ov.getBoundingClientRect(), kk = b.width / (vid.videoWidth || 1); return [(e.clientX - b.left) / kk, (e.clientY - b.top) / kk]; }
 ov.addEventListener('pointerdown', e => {
@@ -1545,13 +1723,16 @@ function loop(now) {
 }
 function onTrack(e) {
   if (e.type === 'ready') { if (!tracker.quiet) toast('Leere Scheibe erfasst – los geht’s'); tracker.quiet = false; return; }
-  if (e.type === 'reset') { toast('Bild hat sich verändert – Referenz neu gesetzt'); if (!tracker.onBoard) lastDrift = 0; return; }
+  if (e.type === 'reset') { toast('Bild hat sich verändert – Referenz neu gesetzt'); if (!tracker.onBoard) lastDrift = -1e9; return; }
   const busy = screen !== 'game' || $('dPick').open || $('dSet').open || $('dWin').open;
+  if (e.type === 'shift') { driftCheck(true); return; }
+  if (e.type === 'big') { geoCheck(); return; }
   if (e.type === 'removed') {
     if (!busy && G && G.won < 0 && cur().darts.length) { nextTurn(); toast('Darts gezogen – ' + G.players[cur().p].name + ' ist dran'); }
     clearMarks(); return;
   }
   if (e.type === 'dart') {
+    if (e.shift) driftCheck(true);
     const ix = roi.x + e.tip[0] / roi.s, iy = roi.y + e.tip[1] / roi.s;
     const B = calib.toBoard(ix, iy, e.round ? 90 : CFG.tipH);
     const d = Object.assign(DC.scoreAt(B[0], B[1]), { src: 'cam', bx: B[0], by: B[1], ix, iy });
@@ -1573,7 +1754,7 @@ function setPill() {
     else if (G && cur().done && G.won < 0) { t = 'Darts ziehen'; c = '#efe4c6'; }
     else { t = 'Bereit – wirf!'; c = '#1e9b57'; }
   }
-  if (CFG.debug && camOn && mode === 'play' && procMs) t += ` · ${procMs.toFixed(0)} ms`;
+  if (CFG.debug && camOn && mode === 'play' && procMs) t += ` · ${procMs.toFixed(0)} ms · ${tracker && tracker.why || ''}`;
   if (p.textContent !== t) p.textContent = t;
   if (p.dataset.c !== c) { p.dataset.c = c; p.style.setProperty('--pc', c); }
 }
@@ -1669,7 +1850,7 @@ function paintDebug() {
 }
 
 /* ---------- Neue Version erkennen (GitHub zwischenspeichert sonst bis zu 10 Minuten) ---------- */
-const APP_VERSION = '09633b1414';
+const APP_VERSION = '7032e50e92';
 let updShown = false;
 async function checkUpdate() {
   let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
